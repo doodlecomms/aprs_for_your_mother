@@ -17,6 +17,24 @@ radio with its own USB sound card. Hamlib sets the frequency where the radio has
 
 Questions and ideas are welcome in Discussions, and bugs in Issues.
 
+## The idea behind it
+
+**Think of it less as an APRS app and more as a messaging app that happens to use the APRS digipeater network as its
+backbone.** The radio part should stay out of the way.
+
+- **It should feel familiar.** The model is iMessage or WhatsApp: a list of chats, message bubbles, and a line under each
+  message saying whether it was delivered. If you can text, you can use it.
+- **You type your call sign and that's it.** No WIDE1-1, no WIDE2-1, no choosing between -7 and -15. The app fills in the
+  path and the number itself.
+- **Everyone gets the same number.** Two people using the app only need each other's call signs.
+- **It tells you what happened in plain words.** "Delivered", "Not delivered", and whether it came by RF or the internet.
+  Not packets, paths and hop counts.
+- **Missing features are a choice.** If something doesn't help one person text another, it probably doesn't belong here.
+  For maps, tracking, weather or an IGate, use one of the many good APRS apps that already do them.
+
+A ham may still need to do the first setup: pick the radio, connect it and check the frequency. The point is that the
+person texting doesn't have to think about it afterwards.
+
 ## How it works
 
 - **Radio only.** The app has no internet permission. Messages and confirmations between radios carry NOGATE, which asks
