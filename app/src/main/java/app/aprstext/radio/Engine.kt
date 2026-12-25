@@ -399,7 +399,7 @@ class Engine private constructor(private val ctx: Context) {
     private suspend fun pump() = withContext(desk) {
         val l = ready() ?: return@withContext
         val network = config.current.network
-        val m = messenger.due(System.currentTimeMillis(), sms = network) ?: return@withContext
+        val m = messenger.due(System.currentTimeMillis(), sms = config.current.aprs) ?: return@withContext
         val f = messenger.frame(m, network, config.thirdRepeat)
         l.send(f) { ok -> scope.launch(desk) { messenger.sent(m.id, ok, System.currentTimeMillis(), f.encode()) } }
     }
@@ -451,7 +451,8 @@ class Engine private constructor(private val ctx: Context) {
 
     fun markRead(peer: String) { scope.launch { dao.markRead(peer) } }
     fun deleteConversation(peer: String) { scope.launch(desk) { dao.deletePackets(peer); dao.deleteConversation(peer) } }
-    fun saveContact(key: String, name: String) { scope.launch { dao.put(app.aprstext.data.Contact(key, name)) } }
+    /** Saves every key under one name: a person's call sign and cell phone. */
+    fun saveContact(keys: List<String>, name: String) { scope.launch { keys.forEach { dao.put(app.aprstext.data.Contact(it, name)) } } }
     fun deleteContact(key: String) { scope.launch { dao.deleteContact(key) } }
 
     companion object {

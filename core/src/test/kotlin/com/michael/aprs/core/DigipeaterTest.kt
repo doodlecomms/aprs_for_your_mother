@@ -42,4 +42,18 @@ class DigipeaterTest {
         val out = Digipeater.relay(f("K1ABC>APRS,WIDE1-1,WIDE2-1:>hi"), "N0DIG-1", Mode.WIDE)!!
         assertEquals(out.toTnc2().replace("N0DIG-1*,WIDE1*", "N0DIG-1*,WIDE1*"), Ax25Frame.decode(out.encode())!!.toTnc2())
     }
+
+    /** One phone and radio as a private digipeater on any frequency, two others texting through it. */
+    @Test fun `our own texts and confirmations go through our own digipeater`() {
+        for (mode in listOf(Mode.FILL_IN, Mode.WIDE)) for (far in listOf(false, true)) {
+            val text = Digipeater.relay(Outgoing.message("N0AAA-15", "N0BBB-15", "Hi", "12", true, far), "N0DIG-15", mode)!!
+            assertEquals(listOf("N0DIG-15*", "WIDE1*"), text.path.take(2))
+            val h = Provenance.read(Ax25Frame.decode(text.encode())!!)
+            assertEquals(Route.RF, h.route)
+            assertEquals("N0AAA-15 → N0DIG-15 → You", Trace.toUs(h))
+            assertEquals("N0DIG-15*", Digipeater.relay(Outgoing.ack("N0BBB-15", "N0AAA-15", "12", true, far), "N0DIG-15", mode)!!.path[0])
+        }
+        // With digipeaters not asked, nothing is relayed.
+        assertNull(Digipeater.relay(Outgoing.message("N0AAA-15", "N0BBB-15", "Hi", "12", false), "N0DIG-15", Mode.WIDE))
+    }
 }

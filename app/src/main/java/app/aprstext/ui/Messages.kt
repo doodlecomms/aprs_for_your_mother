@@ -140,7 +140,10 @@ fun HomeScreen(engine: Engine, go: (String) -> Unit) {
                     Row(Modifier.fillMaxWidth().clickable { go("chat:${m.peer}") }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(m.peer, name)
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                            Text(name + if (Calls.blockKey(m.peer) in config.blocked) " · blocked" else if (m.peer in config.muted) " · muted" else "", style = MaterialTheme.typography.titleMedium, fontWeight = if (n > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(name + if (Calls.blockKey(m.peer) in config.blocked) " · blocked" else if (m.peer in config.muted) " · muted" else "", modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, fontWeight = if (n > 0) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Kind(m.peer)
+                            }
                             Text((if (m.outgoing) "You: " else "") + m.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (n > 0) FontWeight.SemiBold else null, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -190,6 +193,16 @@ private fun Avatar(peer: String, name: String) = Box(
     Modifier.size(44.dp).background(if (SmsGateway.isPhone(peer)) smsGreen else MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center,
 ) { Text((name.firstOrNull { it.isLetterOrDigit() } ?: '#').uppercase(), color = if (SmsGateway.isPhone(peer)) Color.White else MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
 
+/** "Radio" or "Cell phone", beside a name. */
+@Composable
+private fun Kind(peer: String) {
+    val kind = kindOf(peer) ?: return
+    val phone = SmsGateway.isPhone(peer)
+    Surface(Modifier.padding(start = 8.dp), shape = RoundedCornerShape(6.dp), color = if (phone) smsGreen else MaterialTheme.colorScheme.primary, contentColor = if (phone) Color.White else MaterialTheme.colorScheme.onPrimary) {
+        Text(kind, Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
 private val smsGreen = Color(0xFF1E7B3C)
 
 /** One line that always says whether the radio is on and where. */
@@ -202,14 +215,14 @@ private fun RadioBar(engine: Engine, open: () -> Unit) {
             Box(Modifier.size(10.dp).background(when (s.link) {
                 Link.READY -> Color(0xFF2E9E4F); Link.CONNECTING -> Color(0xFFD99A1C); Link.PROBLEM -> MaterialTheme.colorScheme.error; Link.OFF -> MaterialTheme.colorScheme.outline
             }, CircleShape))
-            Text(s.text + if (c.digipeater != "off" && s.link == Link.READY) " · digipeater on" else "", Modifier.weight(1f).padding(start = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(s.text + (if (c.current.mhz in s.text) "" else " · ${c.current.mhz}") + if (c.digipeater != "off" && s.link == Link.READY) " · digipeater on" else "", Modifier.weight(1f).padding(start = 10.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(if (s.link == Link.OFF) "Connect" else "Radio", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) -> Unit, route: (List<Long>) -> Unit) {
+fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) -> Unit, swap: (String) -> Unit, route: (List<Long>) -> Unit) {
     val rows by remember(peer) { engine.dao.conversation(peer) }.collectAsStateWithLifecycle(null)
     val contacts by engine.dao.contacts().collectAsStateWithLifecycle(emptyList())
     val config by engine.settings.config.collectAsStateWithLifecycle()
@@ -224,6 +237,10 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
     var text by rememberSaveable(peer) { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    val ways = waysTo(peer, contacts)
+    var asking by rememberSaveable(peer) { mutableStateOf(false) }
+    fun send() { val t = text; scope.launch { if (engine.send(peer, t)) text = "" } }
     var deleting by remember { mutableStateOf(false) }
     var blocking by remember { mutableStateOf<String?>(null) }
 
@@ -235,17 +252,19 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
     LaunchedEffect(rows?.size) { if (rows?.any { !it.read } == true) engine.markRead(peer) }
     LaunchedEffect(bubbles.size) { if (bubbles.isNotEmpty()) scroll.animateScrollToItem(0) }
 
-    Page(nameOf(peer, contacts), back, if (public) "Everyone in range · ${config.current.title}" else if (phone) "SMS · uses the internet" else if (gateway) "Messages from the gateway itself" else if (contacts.any { it.key == peer }) "$peer · radio" else "Radio", actions = {
+    Page(nameOf(peer, contacts), back, if (public) "Everyone in range · ${config.current.title}" else if (phone) "Cell phone · ${SmsGateway.show(peer)} · uses the internet" else if (gateway) "Messages from the gateway itself" else if (contacts.any { it.key == peer }) "Radio · $peer" else "Radio", actions = {
         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
         DropdownMenu(menu, { menu = false }) {
             if (!gateway) DropdownMenuItem({ Text(if (peer in config.muted) "Unmute" else "Mute") }, { menu = false; engine.mute(peer, peer !in config.muted) })
             if (!gateway && !public) DropdownMenuItem({ Text(if (blocked) "Unblock" else "Block") }, { menu = false; if (blocked) engine.block(peer, false) else blocking = peer })
             if (!gateway && !public) DropdownMenuItem({ Text(if (contacts.any { it.key == peer }) "Rename contact" else "Add to contacts") }, { menu = false; naming = true })
+            if (contacts.any { it.key == peer } && ways.none { SmsGateway.isPhone(it) != phone }) DropdownMenuItem({ Text(if (phone) "Add call sign" else "Add cell phone") }, { menu = false; adding = true })
             if (phone || gateway) DropdownMenuItem({ Text("Check for replies") }, { menu = false; engine.checkReplies() })
             DropdownMenuItem({ Text("Delete conversation") }, { menu = false; deleting = true })
         }
     }) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
+            if (ways.size > 1) Ways(engine, ways, peer, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), pick = swap)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), scroll, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
                 val refused = phone && bubbles.lastOrNull()?.state == MsgState.NOT_OPTED_IN
                 if (refused) item("refused") { OptInCard(config.call) }
@@ -258,7 +277,7 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
                 }
                 if (public) item("about") {
                     Hint("Anyone on this frequency can read and answer. Posts go out once and nobody confirms them." +
-                        if (config.current.network) " On ${config.current.mhz} digipeaters repeat each one over a wide area, so use it sparingly." else "")
+                        if (config.current.aprs) " On ${config.current.mhz} digipeaters repeat each one over a wide area, so use it sparingly." else "")
                 }
                 // Until they've answered once, they may not have signed up.
                 if (phone && rows != null && rows!!.none { !it.outgoing }) item("optin") {
@@ -272,13 +291,17 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
                 Text("Blocked. New messages from them are ignored.", Modifier.weight(1f))
                 TextButton({ engine.block(peer, false) }) { Text("Unblock") }
             } else if (!gateway) {
-                if (phone && !config.current.network) Hint("Texts to phones wait until the radio is on an APRS network frequency.", warn = true)
+                if (phone && !config.current.aprs) Hint("Texts to phones wait until the radio is on 144.390, the APRS network.", warn = true)
                 Composer(text, { text = it }, peer) {
-                    val t = text
-                    scope.launch { if (engine.send(peer, t)) text = "" }
+                    if (public || peer in config.confirmed) send() else asking = true
                 }
             }
         }
+    }
+    if (asking) SendDialog(peer, nameOf(peer, contacts), { asking = false }) { always ->
+        asking = false
+        if (always) engine.settings.update { it.copy(confirmed = it.confirmed + peer) }
+        send()
     }
     blocking?.let { who ->
         val sms = SmsGateway.isPhone(who)
@@ -286,10 +309,84 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
             title = { Text("Block ${nameOf(Calls.blockKey(who), contacts)}?") },
             text = { Text((if (sms) "You won't see their texts here." else "You won't see messages from ${Calls.blockKey(who)} under any number, in private or in Public, and the app won't confirm them.") + " They aren't told. You can unblock them in Settings.") })
     }
-    if (naming) NameDialog(contacts.firstOrNull { it.key == peer }?.name ?: "", { naming = false }) { engine.saveContact(peer, it); naming = false }
+    if (naming) NameDialog(contacts.firstOrNull { it.key == peer }?.name ?: "", { naming = false }) { engine.saveContact(ways, it); naming = false }
+    if (adding) AddWayDialog(engine, nameOf(peer, contacts), !phone) { adding = false }
     if (deleting) AlertDialog({ deleting = false }, { TextButton({ deleting = false; engine.deleteConversation(peer); back() }) { Text("Delete") } },
         dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } }, title = { Text("Delete this conversation?") }, text = { Text("Messages still waiting to go out won't be sent. This can't be undone.") })
 }
+
+/** Says where a text is about to go before it goes. */
+@Composable
+private fun SendDialog(peer: String, name: String, close: () -> Unit, send: (Boolean) -> Unit) {
+    val phone = SmsGateway.isPhone(peer)
+    var always by rememberSaveable { mutableStateOf(true) }
+    val at = if (phone) SmsGateway.show(peer) else peer
+    AlertDialog(close, { Button({ send(always) }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = if (phone) smsGreen else MaterialTheme.colorScheme.primary, contentColor = if (phone) Color.White else MaterialTheme.colorScheme.onPrimary)) { Text(if (phone) "Send to cell phone" else "Send by radio") } },
+        dismissButton = { TextButton(close) { Text("Cancel") } }, title = { Text(if (phone) "Send to a cell phone?" else "Send by radio?") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (name == at) at else "$name · $at", fontWeight = FontWeight.SemiBold)
+                Text(if (phone) "This arrives as a text message on their phone. It goes out by radio, then a volunteer gateway passes it on over the internet."
+                    else "This goes to their radio, not their cell phone. Their radio and app have to be on to get it.")
+                Row(Modifier.fillMaxWidth().clickable { always = !always }, verticalAlignment = Alignment.CenterVertically) { androidx.compose.material3.Checkbox(always, { always = it }); Text("Don't ask again in this chat") }
+            }
+        })
+}
+
+/**
+ * One tab for each way to reach a person, each its own conversation. The open one, [peer], is filled in; with none
+ * open they are all buttons. [add] offers the way that's missing.
+ */
+@Composable
+private fun Ways(engine: Engine, ways: List<String>, peer: String?, modifier: Modifier = Modifier, add: ((Boolean) -> Unit)? = null, pick: (String) -> Unit) {
+    val unread by engine.dao.unread().collectAsStateWithLifecycle(emptyList())
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (w in ways) {
+            val phone = SmsGateway.isPhone(w)
+            val on = peer == null || w == peer
+            val n = unread.firstOrNull { it.peer == w }?.n ?: 0
+            WayButton(kindOf(w).orEmpty() + if (n > 0) " · $n new" else "", if (phone) SmsGateway.show(w) else w,
+                if (!on) MaterialTheme.colorScheme.surfaceContainerHigh else if (phone) smsGreen else MaterialTheme.colorScheme.primary,
+                if (!on) MaterialTheme.colorScheme.onSurface else if (phone) Color.White else MaterialTheme.colorScheme.onPrimary, Modifier.weight(1f)) { if (w != peer) pick(w) }
+        }
+        if (add != null && ways.map(SmsGateway::isPhone).distinct().size == 1) {
+            val phone = !SmsGateway.isPhone(ways.first())
+            WayButton(if (phone) "Add cell phone" else "Add call sign", if (phone) "To text their phone" else "To reach their radio",
+                MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { add(phone) }
+        }
+    }
+}
+
+@Composable
+private fun WayButton(title: String, detail: String, fill: Color, ink: Color, modifier: Modifier, click: () -> Unit) =
+    Surface(click, modifier, shape = RoundedCornerShape(12.dp), color = fill, contentColor = ink) {
+        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+
+private const val OPT_IN = "Before texts can reach that phone, its owner has to opt in at aprs.wiki. The chat has the link and an invite to copy."
+
+/** Gives a contact their other way to be reached. */
+@Composable
+private fun AddWayDialog(engine: Engine, name: String, phone: Boolean, close: () -> Unit) {
+    val config by engine.settings.config.collectAsStateWithLifecycle()
+    var to by rememberSaveable { mutableStateOf("") }
+    var other by rememberSaveable { mutableStateOf(false) }
+    val key = keyOf(to, other)?.takeIf { SmsGateway.isPhone(it) == phone }
+    AlertDialog(close, { TextButton({ engine.saveContact(listOf(key!!), name); close() }, enabled = key != null) { Text("Save") } }, dismissButton = { TextButton(close) { Text("Cancel") } }, modifier = Modifier.imePadding(), properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false), 
+        title = { Text(if (phone) "Cell phone for $name" else "Call sign for $name") }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ToField(to, phone) { to = it }
+                if (phone) Hint(OPT_IN) else WhichApp(to, other) { other = it }
+            }
+        })
+}
+
+@Composable
+private fun ToField(to: String, phone: Boolean, set: (String) -> Unit) = OutlinedTextField(to, { set(it.take(20)) }, Modifier.fillMaxWidth(), label = { Text(if (phone) "Cell phone number" else "Call sign") }, singleLine = true,
+    isError = to.isNotBlank() && !phone && SmsGateway.peer(to) != null,
+    keyboardOptions = KeyboardOptions(if (phone) KeyboardCapitalization.None else KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = if (phone) androidx.compose.ui.text.input.KeyboardType.Phone else androidx.compose.ui.text.input.KeyboardType.Text))
 
 /** Who wrote a public post. Tapping the name offers a private chat or a block. */
 @Composable
@@ -307,7 +404,7 @@ private fun Composer(text: String, change: (String) -> Unit, peer: String, send:
     val max = if (peer == PublicChat.KEY) PublicChat.MAX_PARTS else TextParts.MAX_PARTS
     val parts = remember(text) { TextParts.split(text, SmsGateway.prefix(peer), max)?.size }
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp, top = 4.dp), verticalAlignment = Alignment.Bottom) {
-        OutlinedTextField(text, change, Modifier.weight(1f), placeholder = { Text(if (peer == PublicChat.KEY) "Message everyone" else "Message") }, maxLines = 5, shape = RoundedCornerShape(24.dp),
+        OutlinedTextField(text, change, Modifier.weight(1f), placeholder = { Text(if (peer == PublicChat.KEY) "Message everyone" else if (SmsGateway.isPhone(peer)) "Text to their cell phone" else "Message by radio") }, maxLines = 5, shape = RoundedCornerShape(24.dp),
             isError = parts == null,
             supportingText = if (parts == null) ({ Text("Too long. Shorten it to fit $max parts") }) else if (parts > 1) ({ Text("Sends as $parts parts") }) else null,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
@@ -372,7 +469,7 @@ private fun keyOf(typed: String, other: Boolean): String? = SmsGateway.peer(type
 private fun WhichApp(typed: String, other: Boolean, set: (Boolean) -> Unit) {
     if ('-' !in typed && SmsGateway.peer(typed) == null && Aprs.isValidCall(typed.trim())) Column {
         Text("What do they use?")
-        Choices(listOf(false to "This app", true to "Another app or radio"), other, set)
+        Choices(listOf(false to "This app", true to "Another app"), other, set)
     }
 }
 
@@ -395,17 +492,26 @@ fun NewChatScreen(engine: Engine, back: () -> Unit, open: (String) -> Unit) {
             item { WhichApp(to, other) { other = it } }
             if (key != null && SmsGateway.isPhone(key)) item { OptInCard(config.call) }
             item { Button({ open(key!!) }, enabled = key != null && !self) { Text("Start chat") } }
-            items(contacts.filter { to.isBlank() || it.name.contains(to.trim(), true) || it.key.contains(to.trim(), true) }, key = { it.key }) { c -> ContactRow(c.key, c.name) { open(c.key) } }
+            items(people(contacts).filter { p -> to.isBlank() || p.any { it.name.contains(to.trim(), true) || it.key.contains(to.trim(), true) } }, key = { it.first().key }) { p -> PersonRow(engine, p, open = open) }
         }
     }
 }
 
+/** One entry per person: contacts saved under one name, radio first. */
+private fun people(contacts: List<app.aprstext.data.Contact>) = contacts.groupBy { it.name.lowercase() }.values.map { p -> p.sortedBy { SmsGateway.isPhone(it.key) } }
+
 @Composable
-private fun ContactRow(key: String, name: String, click: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Avatar(key, name)
-    Column(Modifier.padding(start = 14.dp)) {
-        Text(name, style = MaterialTheme.typography.titleMedium)
-        Hint(if (SmsGateway.isPhone(key)) SmsGateway.show(key) + " · phone" else "$key · radio")
+private fun PersonRow(engine: Engine, person: List<app.aprstext.data.Contact>, add: ((Boolean) -> Unit)? = null, menu: @Composable () -> Unit = {}, open: (String) -> Unit) {
+    val name = person.first().name
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
+                Text((name.firstOrNull { it.isLetterOrDigit() } ?: '#').uppercase(), color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold)
+            }
+            Text(name, Modifier.weight(1f).padding(start = 14.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            menu()
+        }
+        Ways(engine, person.map { it.key }, null, add = add, pick = open)
     }
 }
 
@@ -414,29 +520,47 @@ fun ContactsScreen(engine: Engine, back: () -> Unit, open: (String) -> Unit) {
     val contacts by engine.dao.contacts().collectAsStateWithLifecycle(null)
     val config by engine.settings.config.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
+    /** Whose other way is being added, and whether it's a phone. */
+    var extra by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var renaming by remember { mutableStateOf<List<app.aprstext.data.Contact>?>(null) }
     Page("Contacts", back, actions = { TextButton({ adding = true }) { Text("Add") } }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize().padding(horizontal = 16.dp)) {
             if (contacts?.isEmpty() == true) item { Hint("Add a ham by call sign, or anyone else by phone number.") }
-            items(contacts.orEmpty(), key = { it.key }) { c ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { ContactRow(c.key, c.name) { open(c.key) } }
-                    TextButton({ engine.deleteContact(c.key) }) { Text("Remove") }
-                }
+            items(people(contacts.orEmpty()), key = { it.first().key }) { p ->
+                PersonRow(engine, p, add = { extra = p.first().name to it }, menu = {
+                    Box {
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More for ${p.first().name}") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text("Rename") }, { menu = false; renaming = p })
+                            if (p.size > 1) for (c in p) DropdownMenuItem({ Text("Remove " + if (SmsGateway.isPhone(c.key)) SmsGateway.show(c.key) else c.key) }, { menu = false; engine.deleteContact(c.key) })
+                            DropdownMenuItem({ Text("Remove contact") }, { menu = false; p.forEach { engine.deleteContact(it.key) } })
+                        }
+                    }
+                }, open = open)
+                HorizontalDivider()
             }
         }
     }
+    renaming?.let { p -> NameDialog(p.first().name, { renaming = null }) { engine.saveContact(p.map { c -> c.key }, it); renaming = null } }
+    extra?.let { (name, phone) -> AddWayDialog(engine, name, phone) { extra = null } }
     if (adding) {
         var name by rememberSaveable { mutableStateOf("") }
-        var to by rememberSaveable { mutableStateOf("") }
+        var call by rememberSaveable { mutableStateOf("") }
+        var number by rememberSaveable { mutableStateOf("") }
         var other by rememberSaveable { mutableStateOf(false) }
-        val key = keyOf(to, other)
-        AlertDialog({ adding = false }, { TextButton({ engine.saveContact(key!!, name.trim()); adding = false }, enabled = key != null && name.isNotBlank()) { Text("Save") } },
-            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } }, title = { Text("New contact") }, text = {
+        val radio = keyOf(call, other)?.takeIf { !SmsGateway.isPhone(it) }
+        val phone = SmsGateway.peer(number)
+        val ok = name.isNotBlank() && (radio != null || phone != null) && (call.isBlank() || radio != null) && (number.isBlank() || phone != null)
+        AlertDialog({ adding = false }, { TextButton({ engine.saveContact(listOfNotNull(radio, phone), name.trim()); adding = false }, enabled = ok) { Text("Save") } },
+            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } }, modifier = Modifier.imePadding(), properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false), title = { Text("New contact") }, text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
-                    OutlinedTextField(to, { to = it.take(20) }, label = { Text("Call sign or phone number") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false))
-                    WhichApp(to, other) { other = it }
-                    if (key != null && SmsGateway.isPhone(key)) OptInCard(config.call)
+                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words))
+                    ToField(call, false) { call = it }
+                    WhichApp(call, other) { other = it }
+                    ToField(number, true) { number = it }
+                    Hint("Fill in either one, or both.")
+                    if (phone != null) Hint(OPT_IN)
                 }
             })
     }

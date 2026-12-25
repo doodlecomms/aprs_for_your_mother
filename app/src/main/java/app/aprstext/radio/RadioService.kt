@@ -81,7 +81,7 @@ class RadioService : Service() {
     private suspend fun notify(e: Engine, m: Msg) {
         val contacts = e.dao.contacts().first()
         val public = m.peer == PublicChat.KEY
-        val name = nameOf(m.from ?: m.peer, contacts) + if (public) " · Public" else ""
+        val name = nameOf(m.from ?: m.peer, contacts) + if (public) " · Public" else app.aprstext.ui.kindOf(m.peer)?.let { " · $it" } ?: ""
         val n = NotificationCompat.Builder(this, if (public) PUBLIC else MESSAGES).setSmallIcon(R.drawable.ic_stat).setContentTitle(name).setContentText(m.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(m.text)).setAutoCancel(true).setContentIntent(open(m.peer))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setSilent(e.demo).build()

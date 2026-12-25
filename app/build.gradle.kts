@@ -13,8 +13,8 @@ android {
         // Android 12: older versions want location permission to look for Bluetooth LE radios.
         minSdk = 31
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.5"
+        versionCode = 10
+        versionName = "0.2.8"
         // -Ptrial builds a separate copy to test beside the real one, with its own messages and settings.
         if (project.hasProperty("trial")) applicationIdSuffix = ".trial"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

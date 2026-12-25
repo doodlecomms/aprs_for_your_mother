@@ -93,6 +93,15 @@ fun nameOf(peer: String, contacts: List<Contact>) = contacts.firstOrNull { it.ke
     else -> peer
 }
 
+/** Every way to reach the person [peer] belongs to, radio first: contacts saved under one name are one person. */
+fun waysTo(peer: String, contacts: List<Contact>): List<String> {
+    val name = contacts.firstOrNull { it.key == peer }?.name ?: return listOf(peer)
+    return contacts.filter { it.name.equals(name, true) }.map { it.key }.sortedBy { SmsGateway.isPhone(it) }
+}
+
+/** What kind of chat it is, in words: never left to a color. Null for Public and the gateway's own chat. */
+fun kindOf(peer: String) = when { SmsGateway.isPhone(peer) -> "Cell phone"; peer == PublicChat.KEY || peer == SmsGateway.CALL -> null; else -> "Radio" }
+
 /** Said wherever a phone number is about to be texted: the other person has to sign up first. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

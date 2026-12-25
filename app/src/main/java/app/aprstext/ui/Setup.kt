@@ -128,12 +128,19 @@ fun RadioScreen(engine: Engine, back: () -> Unit) {
                 if (!Aprs.isValidCall(c.call)) Hint("Set your call sign in Settings first.", warn = true)
             }
             Section("Frequency") { FrequencySettings(engine) }
-            Section("Digipeater") {
+            Section("Advanced") {
+                var open by rememberSaveable { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Digipeater: " + when (c.digipeater) { "fillin" -> "Fill-in"; "wide" -> "Wide-area"; else -> "Off" }, Modifier.weight(1f))
+                    TextButton({ open = !open }) { Text(if (open) "Done" else "Change") }
+                }
                 Hint("Turn your station into a fill-in or wide-area digipeater to extend coverage when it's needed.")
-                Choices(listOf("off" to "Off", "fillin" to "Fill-in", "wide" to "Wide-area"), c.digipeater) { v -> engine.settings.update { it.copy(digipeater = v) } }
-                when (c.digipeater) {
-                    "fillin" -> Hint("Repeats packets that ask for a nearby helper (WIDE1-1). Good for a home or field station.")
-                    "wide" -> Hint("Also repeats wide-area requests (WIDE2). Only for a well-placed station covering a gap: elsewhere it adds traffic for everyone.")
+                if (open) {
+                    Choices(listOf("off" to "Off", "fillin" to "Fill-in", "wide" to "Wide-area"), c.digipeater) { v -> engine.settings.update { it.copy(digipeater = v) } }
+                    when (c.digipeater) {
+                        "fillin" -> Hint("Repeats packets that ask for a nearby helper (WIDE1-1). Good for a home or field station.")
+                        "wide" -> Hint("Also repeats wide-area requests (WIDE2). Only for a well-placed station covering a gap: elsewhere it adds traffic for everyone.")
+                    }
                 }
                 if (c.digipeater != "off") {
                     val n by engine.relayed.collectAsStateWithLifecycle()
@@ -270,29 +277,48 @@ private fun DigirigSettings(engine: Engine, on: Boolean) {
 private fun FrequencySettings(engine: Engine) {
     val c by engine.settings.config.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
-    c.presets.forEachIndexed { i, p ->
-        Row(Modifier.fillMaxWidth().clickable { engine.choosePreset(i) }, verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(c.preset == i, { engine.choosePreset(i) })
-            Column(Modifier.weight(1f)) { Text(p.title); Hint(if (p.network) "APRS network, through digipeaters" else "Direct, station to station") }
-            if (i >= Config.DEFAULTS.size) TextButton({
-                engine.settings.update { x -> x.copy(presets = x.presets.filterIndexed { k, _ -> k != i }, preset = when { x.preset == i -> 0; x.preset > i -> x.preset - 1; else -> x.preset }) }
-                if (c.preset == i) engine.retune()
-            }) { Text("Remove") }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    fun about(p: Preset) = if (p.aprs) "APRS network, through digipeaters" else if (p.network) "Through your own digipeater, if one is in range" else "Direct, station to station"
+    if (!choosing) Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(c.current.title, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold); Hint(about(c.current)) }
+        TextButton({ choosing = true }) { Text("Change") }
+    } else {
+        c.presets.forEachIndexed { i, p ->
+            fun use() { engine.choosePreset(i); choosing = false }
+            Row(Modifier.fillMaxWidth().clickable { use() }, verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(c.preset == i, { use() })
+                Column(Modifier.weight(1f)) { Text(p.title); Hint(about(p)) }
+                if (i >= Config.DEFAULTS.size) TextButton({
+                    engine.settings.update { x -> x.copy(presets = x.presets.filterIndexed { k, _ -> k != i }, preset = when { x.preset == i -> 0; x.preset > i -> x.preset - 1; else -> x.preset }) }
+                    if (c.preset == i) engine.retune()
+                }) { Text("Remove") }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            TextButton({ adding = true }) { Text("Add a frequency") }
+            TextButton({ choosing = false }) { Text("Done") }
         }
     }
-    TextButton({ adding = true }) { Text("Add a frequency") }
     if (adding) {
         var name by rememberSaveable { mutableStateOf("") }
         var f by rememberSaveable { mutableStateOf("") }
         var net by rememberSaveable { mutableStateOf(false) }
         val hz = f.toBigDecimalOrNull()?.movePointRight(6)?.toLong()?.takeIf { it in 28_000_000..1_300_000_000L }
-        AlertDialog({ adding = false }, { TextButton({ engine.settings.update { it.copy(presets = it.presets + Preset(name.trim(), hz!!, net)) }; adding = false }, enabled = hz != null && name.isNotBlank()) { Text("Save") } },
-            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } }, title = { Text("New frequency") }, text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val picked = Config.SIMPLEX.firstOrNull { it.hz == hz }
+        AlertDialog({ adding = false }, { TextButton({ engine.settings.update { it.copy(presets = it.presets + Preset(name.trim(), hz!!, net)) }; engine.choosePreset(engine.config.presets.lastIndex); adding = false; choosing = false }, enabled = hz != null && name.isNotBlank()) { Text("Save and use") } },
+            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } }, modifier = Modifier.imePadding(), properties = androidx.compose.ui.window.DialogProperties(decorFitsSystemWindows = false), title = { Text("New frequency") }, text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val ready = Config.SIMPLEX.filter { s -> c.presets.none { it.hz == s.hz } }
+                    if (ready.isNotEmpty()) {
+                        Text("Simplex, radio to radio")
+                        Choices<Preset?>(ready.map { it to it.mhz }, picked) { p -> p?.let { name = it.name; f = it.mhz; net = false } }
+                        Hint("Or type your own:")
+                    }
                     OutlinedTextField(name, { name = it.take(20) }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(f, { f = it }, label = { Text("MHz") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     Toggle("Ask digipeaters to repeat", net) { net = it }
-                    Hint("Both stations need the same frequency. Choose one your licence allows, away from repeaters.")
+                    Hint(if (net) "For when you run your own digipeater on this frequency. Everyone texting through it needs this on." else "Off: texts go straight from radio to radio.")
+                    Hint("Both stations need the same frequency. Choose one your licence allows, away from repeaters, and listen first. Texts to cell phones only go out on 144.390.")
                 }
             })
     }

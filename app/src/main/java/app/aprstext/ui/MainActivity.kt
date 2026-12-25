@@ -76,7 +76,7 @@ private fun App(engine: Engine, openPeer: String?, opened: () -> Unit) {
     val top = stack.last()
     val arg = top.substringAfter(':', "")
     when (top.substringBefore(':')) {
-        "chat" -> ChatScreen(engine, arg, ::back, { go("chat:$it") }) { go("route:" + it.joinToString(",")) }
+        "chat" -> ChatScreen(engine, arg, ::back, { go("chat:$it") }, { stack = ArrayList(stack.dropLast(1) + "chat:$it") }) { go("route:" + it.joinToString(",")) }
         "new" -> NewChatScreen(engine, ::back) { stack = arrayListOf("home", "chat:$it") }
         "contacts" -> ContactsScreen(engine, ::back) { go("chat:$it") }
         "radio" -> RadioScreen(engine, ::back)

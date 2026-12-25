@@ -84,6 +84,8 @@ Needs Android 12 or later.
   gateway's, not the phone's). The person you text has to opt in there first. These texts are public: sites that
   archive APRS show the phone number and the words. "Accepted by the SMS gateway" doesn't mean
   the phone got it. Don't rely on it in an emergency.
+- **One contact, two ways to reach them.** A contact can have a call sign and a cell phone. Every chat is labeled Radio or
+  Cell phone, and the app says which one a text is going to before the first one goes. It never switches between them.
 - **Your number.** Type your call sign and the app adds -15, the same for everyone, so other users only need your call
   sign. A message from another user of this app is confirmed whichever of your numbers they typed.
 - **Public chat.** Messages to the APRS groups ALL, CQ and QST. Posts go out once and nobody confirms them. Any chat can be
@@ -96,7 +98,11 @@ Needs Android 12 or later.
   found. It isn't proof.
 - **UV-Pro channel.** The app saves 144.390 on the radio as "APRS", in group 6, channel 30, and asks first if that
   channel is in use. You can pick another under Advanced settings. Keep the radio's KISS TNC off.
-- **Digipeater.** Off, fill-in (WIDE1-1) or wide-area (WIDE2). While it's on, the radio transmits by itself.
+- **Other frequencies.** Tap the bar at the top, then **Change** under Frequency. There are ready-made 2 meter simplex
+  choices for texting straight from radio to radio, or type your own. Texts to phones only go out on 144.390.
+- **Digipeater.** Off, fill-in (WIDE1-1) or wide-area (WIDE2), under Advanced on the Radio page. While it's on, the radio
+  transmits by itself. To run your own on another frequency, turn on **Ask digipeaters to repeat** for that frequency on
+  every phone, and give the digipeater a different number from yours.
 
 ## What's happening under the hood
 
@@ -109,7 +115,7 @@ tocall to fill in.
 | Path to another ham, and for Public posts | `WIDE1-1,WIDE2-1,NOGATE` |
 | Path to the SMS gateway | `WIDE1-1,WIDE2-1` |
 | With **Third repeat** on (off by default) | `WIDE1-1,WIDE2-2` in place of `WIDE1-1,WIDE2-1` |
-| On a frequency you add as direct | No WIDE at all, just `NOGATE` |
+| On simplex, or any frequency with **Ask digipeaters to repeat** off | No WIDE at all, just `NOGATE` |
 | SSID | `-15` for everyone, whatever the radio. You can change it in Settings |
 | Tocall | `APZTXT`, from the experimental APZ range |
 | Beacons, position, weather, telemetry | None, ever |

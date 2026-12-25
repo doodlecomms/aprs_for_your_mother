@@ -8,12 +8,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
-/** A named frequency. [network]: part of the APRS network, so digipeaters are asked to repeat and SMS can work. */
+/** A named frequency. [network]: digipeaters are asked to repeat, the public ones or someone's own on another frequency. */
 data class Preset(val name: String, val hz: Long, val network: Boolean) {
     val mhz get() = String.format(Locale.US, "%.3f", hz / 1e6)
     val title get() = "$name · $mhz"
+    /** The public APRS network, the only place an SMS text can reach a gateway. */
+    val aprs get() = network && hz == 144_390_000L
     /** What the UV-Pro shows for it, 10 letters at most. */
-    val radioName get() = if (network) "APRS" else name.take(10)
+    val radioName get() = if (aprs) "APRS" else name.take(10)
 }
 
 enum class RadioKind { UVPRO, DIGIRIG, DEMO }
@@ -53,11 +55,16 @@ data class Config(
     val showRepeaters: Boolean = false,
     /** Ask digipeaters for three repeats instead of two. */
     val thirdRepeat: Boolean = false,
+    /** Conversations where sending no longer asks "radio or cell phone?" first. */
+    val confirmed: Set<String> = emptySet(),
 ) {
     val current get() = presets.getOrElse(preset) { presets.first() }
 
     companion object {
         val DEFAULTS = listOf(Preset("APRS North America", 144_390_000, true))
+
+        /** Offered for texting straight from radio to radio: the 2 meter channels long used for packet. */
+        val SIMPLEX = listOf(145_010_000L, 145_030_000, 145_050_000, 145_070_000, 145_090_000).mapIndexed { i, hz -> Preset("Simplex ${i + 1}", hz, false) }
 
         /** A preset that 0.2.0 and earlier saved on the phone. */
         private val DROPPED = Preset("APRS Europe", 144_800_000, true)
@@ -84,7 +91,7 @@ class Settings(ctx: Context) {
             putInt("catModel", c.catModel); putString("catName", c.catName); putInt("catBaud", c.catBaud); putBoolean("catPtt", c.catPtt)
             putInt("txDelayMs", c.txDelayMs); putFloat("txLevel", c.txLevel); putInt("preset", c.preset)
             putString("digipeater", c.digipeater); putBoolean("smsNoticeSeen", c.smsNoticeSeen)
-            putStringSet("blocked", c.blocked); putStringSet("muted", c.muted); putBoolean("showRepeaters", c.showRepeaters); putBoolean("thirdRepeat", c.thirdRepeat)
+            putStringSet("blocked", c.blocked); putStringSet("muted", c.muted); putBoolean("showRepeaters", c.showRepeaters); putBoolean("thirdRepeat", c.thirdRepeat); putStringSet("confirmed", c.confirmed)
             putString("presets", JSONArray().apply {
                 c.presets.forEach { put(JSONObject().put("name", it.name).put("hz", it.hz).put("network", it.network)) }
             }.toString())
@@ -111,7 +118,7 @@ class Settings(ctx: Context) {
             prefs.getInt("txDelayMs", d.txDelayMs), prefs.getFloat("txLevel", d.txLevel), presets, preset,
             s("digipeater", d.digipeater), prefs.getBoolean("smsNoticeSeen", false),
             prefs.getStringSet("blocked", null)?.toSet() ?: emptySet(), prefs.getStringSet("muted", null)?.toSet() ?: emptySet(),
-            prefs.getBoolean("showRepeaters", d.showRepeaters), prefs.getBoolean("thirdRepeat", d.thirdRepeat),
+            prefs.getBoolean("showRepeaters", d.showRepeaters), prefs.getBoolean("thirdRepeat", d.thirdRepeat), prefs.getStringSet("confirmed", null)?.toSet() ?: emptySet(),
         )
     }
 
