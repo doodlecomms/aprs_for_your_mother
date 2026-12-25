@@ -1,0 +1,103 @@
+package app.aprstext.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/** A named frequency. [network]: part of the APRS network, so digipeaters are asked to repeat and SMS can work. */
+data class Preset(val name: String, val hz: Long, val network: Boolean) {
+    val mhz get() = String.format(Locale.US, "%.3f", hz / 1e6)
+    val title get() = "$name · $mhz"
+}
+
+enum class RadioKind { UVPRO, DIGIRIG, DEMO }
+
+data class Config(
+    val call: String = "",
+    val kind: RadioKind = RadioKind.UVPRO,
+    val btAddress: String = "",
+    val btName: String = "",
+    /** Bluetooth LE, else Classic. */
+    val ble: Boolean = true,
+    /** The radio's KISS mode instead of its own protocol. */
+    val kiss: Boolean = false,
+    /** Set the UV-Pro or CAT radio to the chosen frequency. */
+    val autoTune: Boolean = true,
+    /** The UV-Pro memory channel (from 0) this app may overwrite; -1 for none. */
+    val slot: Int = -1,
+    /** Hamlib model for CAT, 0 for none. */
+    val catModel: Int = 0,
+    val catName: String = "",
+    val catBaud: Int = 38400,
+    /** Key over CAT instead of a DigiRig: for radios with their own USB sound card. */
+    val catPtt: Boolean = false,
+    val txDelayMs: Int = 350,
+    val txLevel: Float = 0.5f,
+    val presets: List<Preset> = DEFAULTS,
+    val preset: Int = 0,
+    /** "off", "fillin" or "wide". */
+    val digipeater: String = "off",
+    val smsNoticeSeen: Boolean = false,
+    /** Call signs without a number, and phones, whose messages are dropped. */
+    val blocked: Set<String> = emptySet(),
+    /** Conversations that don't notify. */
+    val muted: Set<String> = emptySet(),
+) {
+    val current get() = presets.getOrElse(preset) { presets.first() }
+
+    companion object {
+        val DEFAULTS = listOf(
+            Preset("APRS North America", 144_390_000, true),
+            Preset("APRS Europe", 144_800_000, true),
+        )
+    }
+}
+
+class Settings(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _config = MutableStateFlow(load())
+    val config: StateFlow<Config> = _config
+
+    @Synchronized fun update(f: (Config) -> Config) {
+        val c = f(_config.value)
+        _config.value = c
+        prefs.edit().apply {
+            putString("call", c.call); putString("kind", c.kind.name); putString("btAddress", c.btAddress); putString("btName", c.btName)
+            putBoolean("ble", c.ble); putBoolean("kiss", c.kiss); putBoolean("autoTune", c.autoTune); putInt("slot", c.slot)
+            putInt("catModel", c.catModel); putString("catName", c.catName); putInt("catBaud", c.catBaud); putBoolean("catPtt", c.catPtt)
+            putInt("txDelayMs", c.txDelayMs); putFloat("txLevel", c.txLevel); putInt("preset", c.preset)
+            putString("digipeater", c.digipeater); putBoolean("smsNoticeSeen", c.smsNoticeSeen)
+            putStringSet("blocked", c.blocked); putStringSet("muted", c.muted)
+            putString("presets", JSONArray().apply {
+                c.presets.forEach { put(JSONObject().put("name", it.name).put("hz", it.hz).put("network", it.network)) }
+            }.toString())
+        }.apply()
+    }
+
+    private fun load(): Config {
+        val d = Config()
+        val presets = runCatching {
+            val a = JSONArray(prefs.getString("presets", null)!!)
+            (0 until a.length()).map { a.getJSONObject(it) }.map { Preset(it.getString("name"), it.getLong("hz"), it.getBoolean("network")) }
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: d.presets
+        fun s(k: String, v: String) = prefs.getString(k, v) ?: v
+        return Config(
+            s("call", ""), runCatching { RadioKind.valueOf(s("kind", d.kind.name)) }.getOrDefault(d.kind), s("btAddress", ""), s("btName", ""),
+            prefs.getBoolean("ble", d.ble), prefs.getBoolean("kiss", d.kiss), prefs.getBoolean("autoTune", d.autoTune), prefs.getInt("slot", d.slot),
+            prefs.getInt("catModel", d.catModel), s("catName", ""), prefs.getInt("catBaud", d.catBaud), prefs.getBoolean("catPtt", d.catPtt),
+            prefs.getInt("txDelayMs", d.txDelayMs), prefs.getFloat("txLevel", d.txLevel), presets, prefs.getInt("preset", 0),
+            s("digipeater", d.digipeater), prefs.getBoolean("smsNoticeSeen", false),
+            prefs.getStringSet("blocked", null)?.toSet() ?: emptySet(), prefs.getStringSet("muted", null)?.toSet() ?: emptySet(),
+        )
+    }
+
+    /** Counts 1 to 99999 and goes round, saved at once so a restart never reuses a recent number. */
+    @Synchronized fun nextWireId(): String {
+        val n = prefs.getInt("wireId", (100..900).random()) % 99_999 + 1
+        prefs.edit().putInt("wireId", n).commit()
+        return n.toString()
+    }
+}
