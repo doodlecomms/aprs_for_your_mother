@@ -8,7 +8,7 @@ data class Bubble(val messages: List<Msg>, val text: String, val missing: Int) {
     /** The parts' overall state: any trouble shows first, and it's delivered only when every part is. */
     val state: MsgState get() {
         val s = messages.map { it.state }
-        return listOf(MsgState.FAILED, MsgState.REJECTED, MsgState.STOPPED, MsgState.PENDING, MsgState.SENT, MsgState.REPEATED, MsgState.POSTED).firstOrNull { it in s } ?: s.first()
+        return listOf(MsgState.NOT_OPTED_IN, MsgState.FAILED, MsgState.REJECTED, MsgState.STOPPED, MsgState.PENDING, MsgState.SENT, MsgState.REPEATED, MsgState.POSTED).firstOrNull { it in s } ?: s.first()
     }
 
     /** RF only if every part was RF. Null while it isn't known for all of them yet. */

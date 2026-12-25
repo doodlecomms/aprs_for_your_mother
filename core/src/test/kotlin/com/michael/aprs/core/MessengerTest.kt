@@ -13,6 +13,7 @@ private class MemStore : MessageStore {
     override fun waiting() = all.values.filter { it.waiting }
     override fun outgoing(addressee: String, wireId: String) = all.values.lastOrNull { it.outgoing && it.addressee == addressee && it.wireId == wireId }
     override fun incomingSince(peer: String, since: Long) = all.values.filter { !it.outgoing && it.peer == peer && it.at >= since }
+    override fun phoneTexts(since: Long) = all.values.filter { it.outgoing && it.addressee == "SMS" && (it.at >= since || it.nextAt >= since) }
     override fun posted(since: Long) = all.values.filter { it.state == MsgState.POSTED && it.nextAt >= since }
     override fun nextWireId() = (++n).toString()
     override fun keepPacket(messageId: Long, at: Long, sent: Boolean, bytes: ByteArray, route: Route?) { packets += Triple(messageId, sent, route) }
@@ -192,6 +193,41 @@ class MessengerTest {
         val r = rx("N0GAT>APRS:}SMS>APRS,TCPIP,N0GAT*::N0AAA-7  :@5551234567 ok see you{77", 9_000)
         assertEquals("@5551234567", r.fresh!!.peer); assertEquals("ok see you", r.fresh!!.text)
         assertEquals(Messenger.Ack("SMS", "77"), r.ack)
+    }
+
+    private fun gate(info: String, now: Long, to: String = "N0AAA-7  ") = rx("N0GAT>APRS:}SMS>APRS,TCPIP,N0GAT*::$to:$info", now)
+    private val no = "NUMBER NOT OPTED IN! https://aprs.wiki"
+
+    @Test fun aRefusalMarksThePhoneThatHasNotOptedIn() {
+        val x = send("@5551234567", "hi")
+        gate("ack1", 1_000)
+        val r = gate("$no{50", 2_000)
+        assertNull("no separate chat", r.fresh); assertEquals(Messenger.Ack("SMS", "50"), r.ack)
+        assertEquals(MsgState.NOT_OPTED_IN, s.byId(x.id)!!.state)
+        gate("ack1", 3_000); assertEquals("a late ack doesn't hide it", MsgState.NOT_OPTED_IN, s.byId(x.id)!!.state)
+        // The gateway repeats itself: that isn't about a text sent since.
+        val y = send("@5557654321", "hi", 60_000)
+        gate("$no{50", 61_000); assertEquals(MsgState.SENT, s.byId(y.id)!!.state)
+        m.retry(x.id, 90_000); assertEquals(MsgState.PENDING, s.byId(x.id)!!.state)
+    }
+
+    @Test fun aRefusalIsNotPinnedOnTheWrongPhone() {
+        val a = send("@5551234567", "hi"); val b = send("@5557654321", "hi", 60_000)
+        assertNotNull("could be either, so it's only shown", gate("$no{50", 61_000).fresh)
+        assertEquals(MsgState.SENT, s.byId(a.id)!!.state); assertEquals(MsgState.SENT, s.byId(b.id)!!.state)
+        gate("@5557654321 yes{51", 62_000)
+        assertNull("the one that answered has opted in", gate("$no{52", 63_000).fresh)
+        assertEquals(MsgState.NOT_OPTED_IN, s.byId(a.id)!!.state); assertEquals(MsgState.SENT, s.byId(b.id)!!.state)
+    }
+
+    @Test fun phoneRepliesToOurPlainCallAreShown() {
+        val r = gate("@5551234567 hello{60", 0, "N0AAA    ")
+        assertEquals("hello", r.fresh!!.text); assertEquals("N0AAA", r.fresh!!.sentTo); assertNull(r.ack)
+        assertNull(gate("$no{61", 0, "N0AAA    ").fresh)
+    }
+
+    @Test fun aCallSavedWithoutANumberGetsOne() {
+        assertEquals("N0AAA-15", Calls.numbered("N0AAA")); assertEquals("N0AAA-7", Calls.numbered("N0AAA-7")); assertEquals("", Calls.numbered(""))
     }
 
     @Test fun smsWaitsWhenNotOnTheAprsNetwork() {

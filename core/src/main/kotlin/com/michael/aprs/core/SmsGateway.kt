@@ -45,6 +45,11 @@ object SmsGateway {
         return peer to m.groupValues[2].trim()
     }
 
+    private val refusal = Regex("""not[ -]opted[ -]?in""", RegexOption.IGNORE_CASE)
+
+    /** "NUMBER NOT OPTED IN! https://aprs.wiki". It doesn't say which number. */
+    fun isRefusal(text: String) = refusal.containsMatchIn(text)
+
     fun invite(myCall: String) = "Hi, it's $myCall. I can text you over ham radio, but you have to say yes first. " +
         "Sign up with your mobile number at $WEBSITE and answer the text it sends you. After that my messages can reach you. " +
         "They go over the air unencrypted, so please keep private things out of them."

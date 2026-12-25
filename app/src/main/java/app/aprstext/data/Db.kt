@@ -73,6 +73,7 @@ interface MessageDao {
     @Query("SELECT * FROM message WHERE outgoing = 1 AND addressee = :to AND wireId = :wireId ORDER BY id DESC LIMIT 1") fun outgoing(to: String, wireId: String): MessageRow?
     @Query("SELECT * FROM message WHERE outgoing = 0 AND peer = :peer AND at >= :since") fun incomingSince(peer: String, since: Long): List<MessageRow>
     @Query("SELECT * FROM message WHERE outgoing = 1 AND state = 'POSTED' AND nextAt >= :since ORDER BY id") fun posted(since: Long): List<MessageRow>
+    @Query("SELECT * FROM message WHERE outgoing = 1 AND addressee = 'SMS' AND (at >= :since OR nextAt >= :since) ORDER BY id") fun phoneTexts(since: Long): List<MessageRow>
     @Insert fun keep(p: PacketRow)
 
     @Query("SELECT * FROM message WHERE peer = :peer ORDER BY id") fun conversation(peer: String): Flow<List<MessageRow>>
@@ -115,6 +116,7 @@ class RoomStore(private val dao: MessageDao, private val settings: Settings) : M
     override fun outgoing(addressee: String, wireId: String) = dao.outgoing(addressee, wireId)?.msg()
     override fun incomingSince(peer: String, since: Long) = dao.incomingSince(peer, since).map { it.msg() }
     override fun posted(since: Long) = dao.posted(since).map { it.msg() }
+    override fun phoneTexts(since: Long) = dao.phoneTexts(since).map { it.msg() }
     override fun nextWireId() = settings.nextWireId()
     override fun keepPacket(messageId: Long, at: Long, sent: Boolean, bytes: ByteArray, route: Route?) =
         dao.keep(PacketRow(0, messageId, at, sent, bytes, route))

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -38,11 +39,16 @@ import app.aprstext.data.Contact
 import com.michael.aprs.core.PublicChat
 import com.michael.aprs.core.SmsGateway
 
+/** Typing with the phone sideways leaves very little room, so the title makes way for the text. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun cramped() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480 && WindowInsets.isImeVisible
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Page(title: String, back: () -> Unit, subtitle: String? = null, actions: @Composable () -> Unit = {}, body: @Composable (PaddingValues) -> Unit) = Scaffold(
     topBar = {
-        TopAppBar(
+        if (!cramped()) TopAppBar(
             title = {
                 Column {
                     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)

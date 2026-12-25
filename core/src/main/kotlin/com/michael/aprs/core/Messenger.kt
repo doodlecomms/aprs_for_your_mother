@@ -6,6 +6,7 @@ enum class MsgState {
     /** A digipeater's copy was heard, so it really was on the air. */ REPEATED,
     /** A matching ack came back. For a phone text: the SMS gateway has it. */ DELIVERED,
     /** The other station refused it. */ REJECTED,
+    /** The SMS gateway won't text that phone, because its owner hasn't signed up. */ NOT_OPTED_IN,
     /** No ack after every try. */ FAILED,
     /** The user stopped it. */ STOPPED,
     /** A public post that went out. Nobody confirms those, so this is as far as it gets. */ POSTED,
@@ -53,6 +54,8 @@ interface MessageStore {
     /** Our public posts that went out ([Msg.nextAt]) since [since], oldest first. */
     fun posted(since: Long): List<Msg>
     fun incomingSince(peer: String, since: Long): List<Msg>
+    /** Our texts to phones written or last sent since [since], oldest first. */
+    fun phoneTexts(since: Long): List<Msg>
     /** Message numbers count up and are remembered, so a late ack can't match the wrong message. */
     fun nextWireId(): String
     /** Keeps the exact packet with the message, as the evidence behind its RF or internet result. */
@@ -77,6 +80,8 @@ class Messenger(
 ) {
     private var sending: Pair<Long, Long>? = null
     private val ackedAt = LinkedHashMap<String, Long>()
+    /** Numbers of the gateway's refusals already dealt with, as it repeats them. */
+    private val refusals = LinkedHashMap<String, Long>()
 
     /** Queues [text]; long ones become several parts. Null if it's empty or too long. */
     fun compose(peer: String, text: String, now: Long): List<Msg>? {
@@ -134,7 +139,7 @@ class Messenger(
     /** The user asked to send a failed or stopped message again. */
     fun retry(id: Long, now: Long) {
         val m = store.byId(id) ?: return
-        if (m.outgoing && m.state in setOf(MsgState.FAILED, MsgState.STOPPED, MsgState.REJECTED))
+        if (m.outgoing && m.state in setOf(MsgState.FAILED, MsgState.STOPPED, MsgState.REJECTED, MsgState.NOT_OPTED_IN))
             store.update(m.copy(state = MsgState.PENDING, tries = 0, nextAt = now))
     }
 
@@ -165,7 +170,7 @@ class Messenger(
                     to == my -> incoming(from, d, h, now)
                     to in PublicChat.GROUPS -> post(from, d, h, now)
                     // For another of our numbers.
-                    from != SmsGateway.CALL && Aprs.isValidCall(to) && Calls.base(to) == Calls.base(my) -> incoming(from, d, h, now, sentTo = to)
+                    Aprs.isValidCall(to) && Calls.base(to) == Calls.base(my) -> incoming(from, d, h, now, sentTo = to)
                     else -> Result()
                 }
             }
@@ -193,7 +198,7 @@ class Messenger(
         val m = store.outgoing(from, id) ?: return
         keep(m.id, h, now)
         val route = if (from == SmsGateway.CALL) Route.INTERNET else better(m.route, h.route)
-        val next = if (m.state == MsgState.DELIVERED) MsgState.DELIVERED else state
+        val next = if (m.state == MsgState.DELIVERED || m.state == MsgState.NOT_OPTED_IN) m.state else state
         store.update(m.copy(state = next, route = route, gateway = if (route == Route.RF) null else h.gateway ?: m.gateway))
     }
 
@@ -229,6 +234,10 @@ class Messenger(
         val ack = d.rawId?.takeIf { (sentTo == null || h.message.dest.equals(Outgoing.TOCALL, true)) && mayAck(from, h) }?.let { ackOnce(from, it, now, sentTo) }
         // A blocked phone is still confirmed to the gateway, or it would keep resending.
         if (sms != null && peer in blocked()) return Result(ack)
+        if (from == SmsGateway.CALL && sms == null) {
+            if (sentTo != null) return Result(ack)
+            if (SmsGateway.isRefusal(d.text) && refused(d.id, h, now)) return Result(ack)
+        }
         val since = now - if (d.id != null) DUPLICATE_MS else DUPLICATE_NO_ID_MS
         val old = store.incomingSince(peer, since).firstOrNull { it.wireId == d.id && it.text == text }
         if (old != null) {
@@ -242,6 +251,22 @@ class Messenger(
         val id = store.insert(m)
         keep(id, h, now)
         return Result(ack, m.copy(id = id))
+    }
+
+    /**
+     * The gateway says a phone hasn't opted in, but not which. True if it can only be one: the single phone texted
+     * lately that has never answered. That phone's texts are then marked, and any still waiting are not sent.
+     */
+    private fun refused(id: String?, h: Heard, now: Long): Boolean {
+        refusals.entries.removeIf { now - it.value > DUPLICATE_MS }
+        if (id != null && id in refusals) return true
+        val recent = store.phoneTexts(now - REFUSAL_MS).filter { store.incomingSince(it.peer, 0).isEmpty() }
+        val peer = recent.filter { it.tries > 0 }.map { it.peer }.distinct().singleOrNull() ?: return false
+        if (id != null) refusals[id] = now
+        val hit = recent.filter { it.peer == peer && (it.waiting || it.state == MsgState.DELIVERED) }
+        hit.forEach { store.update(it.copy(state = MsgState.NOT_OPTED_IN)) }
+        hit.lastOrNull()?.let { keep(it.id, h, now) }
+        return true
     }
 
     /** Not when another user of this app sent it and this copy came through a gateway. */
@@ -268,6 +293,7 @@ class Messenger(
         const val DUPLICATE_MS = 30 * 60_000L
         const val DUPLICATE_NO_ID_MS = 2 * 60_000L
         const val DUPLICATE_POST_MS = 5 * 60_000L
+        const val REFUSAL_MS = 15 * 60_000L
         const val EXPIRE_MS = 12 * 3_600_000L
         const val SEND_TIMEOUT = 90_000L
     }

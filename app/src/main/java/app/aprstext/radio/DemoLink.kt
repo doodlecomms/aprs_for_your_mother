@@ -49,7 +49,9 @@ class DemoLink(private val scope: CoroutineScope, private val onFrame: (Ax25Fram
                 SmsGateway.CALL -> {
                     onFrame(net("SMS", Aprs.ackInfo(me, d.rawId!!))); delay(1500)
                     val to = d.text.substringBefore(' ')
-                    if (to.startsWith("@")) onFrame(net("SMS", Aprs.messageInfo(me, "$to Thanks, see you soon", "${n++}")))
+                    // Numbers ending in 0000 haven't opted in.
+                    if (to.endsWith("0000")) onFrame(net("SMS", Aprs.messageInfo(me, "NUMBER NOT OPTED IN! ${SmsGateway.WEBSITE}", "${n++}")))
+                    else if (to.startsWith("@")) onFrame(net("SMS", Aprs.messageInfo(me, "$to Thanks, see you soon", "${n++}")))
                 }
             }
         }

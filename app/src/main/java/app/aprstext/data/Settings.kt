@@ -1,6 +1,7 @@
 package app.aprstext.data
 
 import android.content.Context
+import com.michael.aprs.core.Calls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -94,6 +95,11 @@ class Settings(ctx: Context) {
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: d.presets
         val (presets, preset) = Config.clean(saved, prefs.getInt("preset", 0))
         fun s(k: String, v: String) = prefs.getString(k, v) ?: v
+        // Calls saved before the app chose the number get it now, once. "None" picked after that is kept.
+        if (!prefs.getBoolean("numbered", false)) {
+            val call = s("call", "")
+            prefs.edit().putBoolean("numbered", true).putString("call", Calls.numbered(call)).commit()
+        }
         return Config(
             s("call", ""), runCatching { RadioKind.valueOf(s("kind", d.kind.name)) }.getOrDefault(d.kind), s("btAddress", ""), s("btName", ""),
             prefs.getBoolean("ble", d.ble), prefs.getBoolean("kiss", d.kiss), prefs.getBoolean("autoTune", d.autoTune), prefs.getInt("group", d.group), prefs.getInt("channel", d.channel),

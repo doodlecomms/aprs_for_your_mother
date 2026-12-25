@@ -28,4 +28,7 @@ object Calls {
 
     /** What a block applies to: every station of a call sign, or one phone. */
     fun blockKey(peer: String) = if (SmsGateway.isPhone(peer)) peer else base(peer)
+
+    /** [call] with our automatic number if it has none; one that has a number, or no call at all, stays as it is. */
+    fun numbered(call: String) = if (call.isEmpty() || '-' in call) call else withNumber(call, AUTO)
 }

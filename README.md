@@ -1,5 +1,17 @@
 # APRS Text
 
+<p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/doodlecomms/aprs_for_your_wife"><img alt="Add to Obtainium" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="56"></a><br>
+  Don't have Obtainium yet? <a href="https://obtainium.imranr.dev">Install it first</a>, then come back and tap the badge.
+</p>
+<p align="center">
+  <a href="https://github.com/doodlecomms/aprs_for_your_wife/releases/latest/download/APRSText.apk"><img alt="Download the latest APK" src="https://img.shields.io/badge/%E2%AC%87%20Download-Latest%20APK-orange?style=for-the-badge&logo=android&logoColor=white" height="56"></a>
+</p>
+<p align="center">
+  <b>On your phone?</b> Tap a button above. <b>On a computer?</b> Scan this with your phone:<br>
+  <a href="https://github.com/doodlecomms/aprs_for_your_wife/releases/latest/download/APRSText.apk"><img alt="QR code: download the latest APK" src="docs/download-qr.png" width="180"></a>
+</p>
+
 **This isn't your typical APRS app.** It leaves out most of what APRS can do, on purpose.
 
 Say you somehow got your wife to get her Technician license. With this app she can send you an APRS message without
@@ -9,9 +21,9 @@ sends a text. No maps, no beacons, no weather, no paths to set up.
 **The app never touches the internet, with one exception: texts to ordinary phones (SMS).** Those go out over the radio like
 everything else, and a volunteer gateway passes them on.
 
-> **Early version.** With a real UV-Pro, it has sent a text over the air to a cell phone through the SMS gateway, and heard the
-> gateway's confirmation by radio. Not tried on the air yet: replies from a phone, texts from one radio to another, the Public
-> chat, the digipeater, and the DigiRigs. There is no APK to download yet, so you have to build it yourself. You need an amateur radio license to transmit.
+> **Early version.** Tried on the air with a real UV-Pro: texting a cell phone, getting its reply, and posting to the Public
+> chat. Not tried yet: texts from one radio to another, the digipeater, and the DigiRigs. You need an amateur radio license to
+> transmit.
 
 It's an Android app (12 or later) that works with a BTECH UV-Pro over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
 radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT.
@@ -37,12 +49,38 @@ backbone.** The radio part should stay out of the way.
 A ham may still need to do the first setup: pick the radio, connect it and check the frequency. The point is that the
 person texting doesn't have to think about it afterwards.
 
+## Install
+
+### With Obtainium (best, preferred)
+
+[Obtainium](https://obtainium.imranr.dev) is a free, open-source Android app that installs apps straight from their GitHub
+releases and tells you when there's a new version.
+
+1. Install Obtainium from [obtainium.imranr.dev](https://obtainium.imranr.dev).
+2. On your phone, tap the Obtainium badge at the top of this page, then tap **Add**. If the badge doesn't open Obtainium, tap
+   **Add App** in Obtainium and paste `https://github.com/doodlecomms/aprs_for_your_wife`.
+3. Tap **Install**, and allow Obtainium to install apps when Android asks.
+
+### Direct download
+
+Download **[APRSText.apk](https://github.com/doodlecomms/aprs_for_your_wife/releases/latest/download/APRSText.apk)** (always the latest version), allow your browser to install apps when Android asks, and open it.
+
+Needs Android 12 or later.
+
+## First use with a UV-Pro
+
+1. Open **Settings** and enter your call sign. Just the call sign: the app adds the number.
+2. On the radio, turn the **KISS TNC** off (Menu > General Settings) and put it in pairing mode. Close other apps that use it.
+3. Tap the bar at the top of the app, then **UV-Pro (Bluetooth)** and **Choose**. Pick the radio and tap **Connect**.
+4. When the bar says **UV-Pro · APRS North America · 144.390**, tap **New message** and type the other person's call sign.
+
 ## How it works
 
 - **Radio only.** The app has no internet permission. Messages and confirmations between radios carry NOGATE, which asks
   internet gateways to leave them alone. Gateways are run by other people and can ignore that.
 - **Texts to phones** go through the volunteer gateway at https://aprs.wiki, the one thing that uses the internet (the
-  gateway's, not the phone's). The person you text has to opt in there first. "Accepted by the SMS gateway" doesn't mean
+  gateway's, not the phone's). The person you text has to opt in there first. These texts are public: sites that
+  archive APRS show the phone number and the words. "Accepted by the SMS gateway" doesn't mean
   the phone got it. Don't rely on it in an emergency.
 - **Your number.** Type your call sign and the app adds -15, the same for everyone, so other users only need your call
   sign. A message from another user of this app is confirmed whichever of your numbers they typed.

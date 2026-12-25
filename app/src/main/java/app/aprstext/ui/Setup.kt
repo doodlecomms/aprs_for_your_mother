@@ -151,7 +151,7 @@ private fun UvProSettings(engine: Engine, on: Boolean, pick: () -> Unit) {
     val c by engine.settings.config.collectAsStateWithLifecycle()
     val u by engine.uvpro.collectAsStateWithLifecycle()
     var more by rememberSaveable { mutableStateOf(false) }
-    var choosing by remember { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(c.btName.ifEmpty { "No radio chosen" }, Modifier.weight(1f)); if (!on) TextButton(pick) { Text(if (c.btAddress.isEmpty()) "Choose" else "Change") }
     }

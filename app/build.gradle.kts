@@ -13,17 +13,16 @@ android {
         // Android 12: older versions want location permission to look for Bluetooth LE radios.
         minSdk = 31
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.2.3"
         // -Ptrial builds a separate copy to test beside the real one, with its own messages and settings.
         if (project.hasProperty("trial")) applicationIdSuffix = ".trial"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Not shrunk: what's released is the same code that was tried on a radio.
+            isMinifyEnabled = false
         }
     }
     compileOptions {

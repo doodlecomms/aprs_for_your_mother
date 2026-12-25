@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -101,7 +104,9 @@ fun HomeScreen(engine: Engine, go: (String) -> Unit) {
                 IconButton({ go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
             })
         },
-        floatingActionButton = { if (config.call.isNotEmpty()) ExtendedFloatingActionButton(text = { Text("New message") }, icon = { Icon(Icons.Filled.Edit, "New message") }, onClick = { go("new") }) },
+        floatingActionButton = { if (config.call.isNotEmpty()) ExtendedFloatingActionButton(text = { Text("New message") }, icon = { Icon(Icons.Filled.Edit, "New message") }, onClick = { go("new") },
+            // Sideways, the phone's own buttons are on this edge.
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))) },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -139,6 +144,7 @@ fun HomeScreen(engine: Engine, go: (String) -> Unit) {
                             Text(time(m.at), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (n > 0) Badge { Text("$n") }
                             else if (m.outgoing && m.state == MsgState.FAILED) Text("Failed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            else if (m.outgoing && m.state == MsgState.NOT_OPTED_IN) Text("Not opted in", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -237,6 +243,8 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
     }) { pad ->
         Column(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), scroll, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
+                val refused = phone && bubbles.lastOrNull()?.state == MsgState.NOT_OPTED_IN
+                if (refused) item("refused") { OptInCard(config.call) }
                 items(bubbles.reversed(), key = { it.first.id }) { b ->
                     Column {
                         b.first.from?.let { f -> Sender(nameOf(f, contacts), { chat(f) }) { blocking = f } }
@@ -251,7 +259,7 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
                 // Until they've answered once, they may not have signed up.
                 if (phone && rows != null && rows!!.none { !it.outgoing }) item("optin") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OptInCard(config.call)
+                        if (!refused) OptInCard(config.call)
                         Hint("A volunteer gateway passes these texts on over the internet, so delivery isn't guaranteed. Don't rely on it in an emergency. The number and the text go over the air unencrypted.")
                     }
                 }
@@ -314,6 +322,7 @@ private fun stateText(b: Bubble, phone: Boolean): String {
         MsgState.REPEATED -> "Repeated by a digipeater$some"
         MsgState.DELIVERED -> if (phone) "Accepted by the SMS gateway" else "Delivered · " + when (b.route) { Route.RF -> "RF"; Route.INTERNET -> "Internet"; else -> "route not known" }
         MsgState.REJECTED -> "Refused by the other station"
+        MsgState.NOT_OPTED_IN -> "Not texted: they haven't opted in"
         MsgState.FAILED -> "Not delivered$some"
         MsgState.STOPPED -> "Stopped$some"
         MsgState.POSTED -> if (b.messages.any { it.route == Route.RF }) "Posted · repeated by a digipeater" else "Posted"
@@ -324,7 +333,7 @@ private fun stateText(b: Bubble, phone: Boolean): String {
 @Composable
 private fun BubbleView(engine: Engine, b: Bubble, phone: Boolean, open: () -> Unit) {
     val mine = b.outgoing
-    val bad = b.state == MsgState.FAILED || b.state == MsgState.REJECTED
+    val bad = b.state == MsgState.FAILED || b.state == MsgState.REJECTED || b.state == MsgState.NOT_OPTED_IN
     val fill = if (!mine) MaterialTheme.colorScheme.surfaceContainerHigh else if (phone) smsGreen else MaterialTheme.colorScheme.primary
     val ink = if (!mine) MaterialTheme.colorScheme.onSurface else if (phone) Color.White else MaterialTheme.colorScheme.onPrimary
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -447,6 +456,7 @@ fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
             Text(when {
                 post && b.state != MsgState.POSTED -> "This post hasn't gone out."
                 post -> "This post went out once by radio, marked to stay off the internet. Nobody confirms public posts, so there's no way to tell who got it."
+                b.state == MsgState.NOT_OPTED_IN -> "The SMS gateway got this text but didn't pass it on, because the phone's owner hasn't opted in at aprs.wiki."
                 phone -> "Texts with phones always go through an internet gateway."
                 !b.outgoing && route == Route.RF -> "This text arrived with no sign of the internet."
                 !b.outgoing && route == Route.INTERNET -> "This text came through an internet gateway" + (b.messages.firstNotNullOfOrNull { it.gateway }?.let { " ($it)" } ?: "") + "."
