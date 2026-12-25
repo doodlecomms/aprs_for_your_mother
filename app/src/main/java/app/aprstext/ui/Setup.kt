@@ -373,6 +373,12 @@ fun SettingsScreen(engine: Engine, back: () -> Unit) {
             Section("Staying off the internet") {
                 Hint("The app has no internet permission, so it can't send anything that way. Every message and confirmation between radios also asks internet gateways to leave it alone (NOGATE). Gateways run by other people can ignore that.")
             }
+            Section("Advanced") {
+                Toggle("Show repeaters", c.showRepeaters) { v -> engine.settings.update { it.copy(showRepeaters = v) } }
+                Hint("Tap a message to see which repeaters it went through, and whether any of the way was over the internet.")
+                Toggle("Third repeat", c.thirdRepeat) { v -> engine.settings.update { it.copy(thirdRepeat = v) } }
+                Hint("Asks digipeaters for three repeats instead of two. It adds traffic to a channel everyone shares, so save it for when texts aren't getting through. The other person needs it on too, or their confirmation may not make it back.")
+            }
             Section("Radio log") {
                 TextButton({ showLog = !showLog }) { Text(if (showLog) "Hide" else "Show") }
                 if (showLog) {

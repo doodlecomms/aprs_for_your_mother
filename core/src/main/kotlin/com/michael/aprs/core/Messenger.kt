@@ -114,8 +114,8 @@ class Messenger(
         return m
     }
 
-    fun frame(m: Msg, viaDigis: Boolean): Ax25Frame =
-        Outgoing.message(myCall(), m.addressee, SmsGateway.prefix(m.peer) + m.text, m.wireId, viaDigis)
+    fun frame(m: Msg, viaDigis: Boolean, far: Boolean = false): Ax25Frame =
+        Outgoing.message(myCall(), m.addressee, SmsGateway.prefix(m.peer) + m.text, m.wireId, viaDigis, far)
 
     /** The radio took the packet ([ok]) or couldn't. A failure to transmit isn't counted as a try. */
     fun sent(id: Long, ok: Boolean, now: Long, bytes: ByteArray? = null) {

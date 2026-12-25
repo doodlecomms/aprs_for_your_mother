@@ -27,18 +27,20 @@ class DemoLink(private val scope: CoroutineScope, private val onFrame: (Ax25Fram
             val d = Aprs.parseInfo(frame.infoText) as? AprsData.Message ?: return@launch
             delay(900)
             onFrame(frame.copy(path = listOf("N0DIG*", "WIDE1*") + frame.path.drop(1)))
+            onFrame(Ax25Frame("N0DIG", "APRS", emptyList(), "!4001.51N/10516.51W#pretend digipeater".toByteArray(Charsets.ISO_8859_1)))
             delay(1200)
             val me = frame.source
             fun rf(from: String, info: String) = Ax25Frame(from, "APRS", listOf("N0DIG*"), info.toByteArray(Charsets.ISO_8859_1))
             fun net(from: String, info: String) = Ax25Frame("N0GAT", "APRS", listOf("WIDE1-1"), "}$from>APRS,TCPIP,N0GAT*:$info".toByteArray(Charsets.ISO_8859_1))
-            when (d.addressee) {
+            val to = d.addressee
+            when (Calls.base(to)) {
                 "N0AAA" -> {
-                    onFrame(rf("N0AAA", Aprs.ackInfo(me, d.rawId!!))); delay(1500)
-                    onFrame(rf("N0AAA", Aprs.messageInfo(me, "Heard you fine here", "${n++}")))
+                    onFrame(rf(to, Aprs.ackInfo(me, d.rawId!!))); delay(1500)
+                    onFrame(rf(to, Aprs.messageInfo(me, "Heard you fine here", "${n++}")))
                 }
                 "N0BBB" -> {
-                    onFrame(net("N0BBB", Aprs.ackInfo(me, d.rawId!!))); delay(1500)
-                    onFrame(net("N0BBB", Aprs.messageInfo(me, "Got that through a gateway", "${n++}")))
+                    onFrame(net(to, Aprs.ackInfo(me, d.rawId!!))); delay(1500)
+                    onFrame(net(to, Aprs.messageInfo(me, "Got that through a gateway", "${n++}")))
                 }
                 PublicChat.KEY -> {
                     onFrame(rf("N0AAA", Aprs.messageInfo(PublicChat.KEY, "Morning! Loud and clear", null))); delay(1500)

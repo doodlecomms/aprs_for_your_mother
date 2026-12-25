@@ -85,6 +85,7 @@ class Engine private constructor(private val ctx: Context) {
     val settings = Settings(ctx)
     val config get() = settings.config.value
     val dao = Db.open(ctx).dao()
+    val stations = app.aprstext.data.Stations(ctx)
     private val store = RoomStore(dao, settings)
     private val messenger = Messenger(store, { config.call }, blocked = { config.blocked })
     private val relay = DigiRelay()
@@ -399,7 +400,7 @@ class Engine private constructor(private val ctx: Context) {
         val l = ready() ?: return@withContext
         val network = config.current.network
         val m = messenger.due(System.currentTimeMillis(), sms = network) ?: return@withContext
-        val f = messenger.frame(m, network)
+        val f = messenger.frame(m, network, config.thirdRepeat)
         l.send(f) { ok -> scope.launch(desk) { messenger.sent(m.id, ok, System.currentTimeMillis(), f.encode()) } }
     }
 
@@ -407,8 +408,10 @@ class Engine private constructor(private val ctx: Context) {
         scope.launch(desk) {
             val now = System.currentTimeMillis()
             repeatFor(f, now)
-            val r = messenger.receive(Provenance.read(f), now)
-            r.ack?.let { a -> ready()?.send(Outgoing.ack(a.from ?: config.call, a.to, a.rawId, config.current.network)) {} }
+            val h = Provenance.read(f)
+            stations.heard(h)
+            val r = messenger.receive(h, now)
+            r.ack?.let { a -> ready()?.send(Outgoing.ack(a.from ?: config.call, a.to, a.rawId, config.current.network, config.thirdRepeat)) {} }
             if (r.clash && !_clash.value) { _clash.value = true; say("Another station is using ${config.call}") }
             r.fresh?.let { if (it.peer != openPeer && it.peer !in config.muted) onIncoming(it) }
         }

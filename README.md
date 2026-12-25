@@ -88,6 +88,10 @@ Needs Android 12 or later.
   sign. A message from another user of this app is confirmed whichever of your numbers they typed.
 - **Public chat.** Messages to the APRS groups ALL, CQ and QST. Posts go out once and nobody confirms them. Any chat can be
   muted. Blocking covers every number of a call sign.
+- **Repeaters, if you want them.** Turn on **Settings > Advanced > Show repeaters**, then tap a message to see the stations
+  it went through, such as "You → N0DIG", with "internet" wherever that was used, and the town each one is near. The places
+  come from what the stations announce by radio and a US town list inside the app (US Census Bureau, public domain).
+- **Third repeat, off by default.** Texts ask for two repeats (WIDE1-1,WIDE2-1). A switch in Advanced asks for three.
 - **RF or internet.** Tap a message to see how it, or its confirmation, came. "RF" means no sign of the internet was
   found. It isn't proof.
 - **UV-Pro channel.** The app saves 144.390 on the radio as "APRS", in group 6, channel 30, and asks first if that

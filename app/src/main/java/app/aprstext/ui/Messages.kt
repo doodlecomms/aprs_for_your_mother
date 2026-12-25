@@ -79,6 +79,10 @@ import app.aprstext.radio.Link
 import app.aprstext.radio.RadioService
 import com.michael.aprs.core.Aprs
 import com.michael.aprs.core.Ax25Frame
+import com.michael.aprs.core.Heard
+import com.michael.aprs.core.AprsData
+import com.michael.aprs.core.Trace
+import com.michael.aprs.core.Provenance
 import com.michael.aprs.core.Bubble
 import com.michael.aprs.core.Calls
 import com.michael.aprs.core.MsgState
@@ -438,7 +442,7 @@ fun ContactsScreen(engine: Engine, back: () -> Unit, open: (String) -> Unit) {
     }
 }
 
-/** RF or internet for one text, and the packets that say so. Nothing more, by design. */
+/** RF or internet for one text, and the packets that say so. The repeaters too, if the user turned that on. */
 @Composable
 fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
     val packets by remember(ids) { engine.dao.packets(ids) }.collectAsStateWithLifecycle(emptyList())
@@ -447,6 +451,7 @@ fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
         bubble = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Bubble.list(ids.mapNotNull { engine.dao.byId(it)?.msg() }).firstOrNull() }
     }
     val b = bubble ?: return
+    val config by engine.settings.config.collectAsStateWithLifecycle()
     val phone = SmsGateway.isPhone(b.first.peer)
     val route = if (phone) Route.INTERNET else b.route
     val post = b.outgoing && b.first.public
@@ -467,6 +472,7 @@ fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
                 else -> "No confirmation has come back yet."
             })
             if (!phone && !post) Hint("RF means no sign of the internet was found. It isn't proof." + if (b.outgoing) " For someone using a different app, this describes their confirmation, not your text." else "")
+            if (config.showRepeaters) { HorizontalDivider(); Repeaters(engine, b, packets.filter { !it.sent }.mapNotNull { p -> Ax25Frame.decode(p.bytes)?.let(Provenance::read) }) }
             HorizontalDivider()
             Text("Packets", style = MaterialTheme.typography.titleMedium)
             if (packets.isEmpty()) Hint("None yet")
@@ -475,5 +481,34 @@ fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
                 Text(Ax25Frame.decode(p.bytes)?.toTnc2() ?: "(unreadable)", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+/** The way each copy came, as a chain of stations. [heard]: what the radio picked up for this text. */
+@Composable
+private fun Repeaters(engine: Engine, b: Bubble, heard: List<Heard>) {
+    Text("Repeaters", style = MaterialTheme.typography.titleMedium)
+    val (mine, theirs) = heard.partition { b.outgoing && (it.data as? AprsData.Message)?.addressee.equals(b.first.addressee, true) }
+    if (b.outgoing) {
+        Text("Your text", fontWeight = FontWeight.SemiBold)
+        val routes = mine.map(Trace::ours).distinct()
+        routes.forEach { Text(it) }
+        Hint(if (routes.isEmpty()) "Your radio didn't hear a repeater send it on. One may still have."
+            else "These are the repeaters your radio heard. Others farther away may have passed it on too.")
+    }
+    if (!b.outgoing || !b.first.public) {
+        if (b.outgoing) Text(if (SmsGateway.isPhone(b.first.peer)) "The SMS gateway's answer" else "Their confirmation", fontWeight = FontWeight.SemiBold)
+        val routes = theirs.map(Trace::toUs).distinct()
+        routes.forEach { Text(it) }
+        if (routes.isEmpty()) Hint("None yet")
+    }
+    val calls = heard.flatMap(Trace::stations).distinct()
+    val places by androidx.compose.runtime.produceState(emptyList<String>(), calls) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { calls.map { "$it · ${engine.stations.place(it)}" } }
+    }
+    if (places.isNotEmpty()) {
+        Text("Where they are", fontWeight = FontWeight.SemiBold)
+        places.forEach { Text(it) }
+        Hint("From what each station announces by radio. The app doesn't look anything up.")
     }
 }

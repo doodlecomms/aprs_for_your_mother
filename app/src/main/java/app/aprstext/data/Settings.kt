@@ -49,6 +49,10 @@ data class Config(
     val blocked: Set<String> = emptySet(),
     /** Conversations that don't notify. */
     val muted: Set<String> = emptySet(),
+    /** Name the repeaters on a message's page. */
+    val showRepeaters: Boolean = false,
+    /** Ask digipeaters for three repeats instead of two. */
+    val thirdRepeat: Boolean = false,
 ) {
     val current get() = presets.getOrElse(preset) { presets.first() }
 
@@ -80,7 +84,7 @@ class Settings(ctx: Context) {
             putInt("catModel", c.catModel); putString("catName", c.catName); putInt("catBaud", c.catBaud); putBoolean("catPtt", c.catPtt)
             putInt("txDelayMs", c.txDelayMs); putFloat("txLevel", c.txLevel); putInt("preset", c.preset)
             putString("digipeater", c.digipeater); putBoolean("smsNoticeSeen", c.smsNoticeSeen)
-            putStringSet("blocked", c.blocked); putStringSet("muted", c.muted)
+            putStringSet("blocked", c.blocked); putStringSet("muted", c.muted); putBoolean("showRepeaters", c.showRepeaters); putBoolean("thirdRepeat", c.thirdRepeat)
             putString("presets", JSONArray().apply {
                 c.presets.forEach { put(JSONObject().put("name", it.name).put("hz", it.hz).put("network", it.network)) }
             }.toString())
@@ -107,6 +111,7 @@ class Settings(ctx: Context) {
             prefs.getInt("txDelayMs", d.txDelayMs), prefs.getFloat("txLevel", d.txLevel), presets, preset,
             s("digipeater", d.digipeater), prefs.getBoolean("smsNoticeSeen", false),
             prefs.getStringSet("blocked", null)?.toSet() ?: emptySet(), prefs.getStringSet("muted", null)?.toSet() ?: emptySet(),
+            prefs.getBoolean("showRepeaters", d.showRepeaters), prefs.getBoolean("thirdRepeat", d.thirdRepeat),
         )
     }
 
