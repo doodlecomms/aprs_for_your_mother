@@ -1,8 +1,23 @@
 # APRS Text
 
-An Android app for texting over ham radio: one person at a time, or everyone in range in the Public chat. It works with a BTECH UV-Pro over Bluetooth, a
-standard DigiRig, a DigiRig Lite, or a radio with its own USB sound card. Hamlib sets the frequency where the radio has
-CAT. Needs Android 12 or later.
+**This isn't your typical APRS app.** It leaves out most of what APRS can do, on purpose.
+
+Say you somehow got your wife to get her Technician license. With this app she can send you an APRS message without
+knowing how to use APRS. Set up her call sign, her radio and you as a contact once. After that she taps your name and
+sends a text. No maps, no beacons, no weather, no paths to set up.
+
+**The app never touches the internet, with one exception: texts to ordinary phones (SMS).** Those go out over the radio like
+everything else, and a volunteer gateway passes them on.
+
+> **Early version.** It has only been tested with a pretend radio so far, not on the air. There is no APK to download yet,
+> so you have to build it yourself. You need an amateur radio license to transmit.
+
+It's an Android app (12 or later) that works with a BTECH UV-Pro over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
+radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT.
+
+Questions and ideas are welcome in Discussions, and bugs in Issues.
+
+## How it works
 
 - **Radio only.** The app has no internet permission. Messages and confirmations between radios carry NOGATE, which asks
   internet gateways to leave them alone. Gateways are run by other people and can ignore that.
