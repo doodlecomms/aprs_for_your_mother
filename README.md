@@ -16,7 +16,7 @@
 
 **This isn't your typical APRS app.** It leaves out most of what APRS can do, on purpose.
 
-Say you somehow got your wife to get her Technician license. With this app she can send you an APRS message without
+Say you somehow got your mother to get her Technician license. With this app she can send you an APRS message without
 knowing how to use APRS. Set up her call sign, her radio and you as a contact once. After that she taps your name and
 sends a text. No maps, no beacons, no weather, no paths to set up.
 
