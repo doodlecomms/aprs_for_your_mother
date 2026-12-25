@@ -3,15 +3,15 @@
 <p align="center"><img alt="" src="docs/icon.svg" width="112"></p>
 
 <p align="center">
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/doodlecomms/aprs_for_your_wife"><img alt="Add to Obtainium" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="56"></a><br>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/doodlecomms/aprs_for_your_mother"><img alt="Add to Obtainium" src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="56"></a><br>
   Don't have Obtainium yet? <a href="https://obtainium.imranr.dev">Install it first</a>, then come back and tap the badge.
 </p>
 <p align="center">
-  <a href="https://github.com/doodlecomms/aprs_for_your_wife/releases/latest/download/APRSforYourMother.apk"><img alt="Download the latest APK" src="https://img.shields.io/badge/%E2%AC%87%20Download-Latest%20APK-orange?style=for-the-badge&logo=android&logoColor=white" height="56"></a>
+  <a href="https://github.com/doodlecomms/aprs_for_your_mother/releases/latest/download/APRSforYourMother.apk"><img alt="Download the latest APK" src="https://img.shields.io/badge/%E2%AC%87%20Download-Latest%20APK-orange?style=for-the-badge&logo=android&logoColor=white" height="56"></a>
 </p>
 <p align="center">
   <b>On your phone?</b> Tap a button above. <b>On a computer?</b> Scan this with your phone:<br>
-  <a href="https://github.com/doodlecomms/aprs_for_your_wife/releases/latest/download/APRSforYourMother.apk"><img alt="QR code: download the latest APK" src="docs/download-qr.png" width="180"></a>
+  <a href="https://github.com/doodlecomms/aprs_for_your_mother/releases/latest/download/APRSforYourMother.apk"><img alt="QR code: download the latest APK" src="docs/download-qr.png" width="180"></a>
 </p>
 
 **This isn't your typical APRS app.** It leaves out most of what APRS can do, on purpose.
@@ -60,12 +60,12 @@ releases and tells you when there's a new version.
 
 1. Install Obtainium from [obtainium.imranr.dev](https://obtainium.imranr.dev).
 2. On your phone, tap the Obtainium badge at the top of this page, then tap **Add**. If the badge doesn't open Obtainium, tap
-   **Add App** in Obtainium and paste `https://github.com/doodlecomms/aprs_for_your_wife`.
+   **Add App** in Obtainium and paste `https://github.com/doodlecomms/aprs_for_your_mother`.
 3. Tap **Install**, and allow Obtainium to install apps when Android asks.
 
 ### Direct download
 
-Download **[APRSforYourMother.apk](https://github.com/doodlecomms/aprs_for_your_wife/releases/latest/download/APRSforYourMother.apk)** (always the latest version), allow your browser to install apps when Android asks, and open it.
+Download **[APRSforYourMother.apk](https://github.com/doodlecomms/aprs_for_your_mother/releases/latest/download/APRSforYourMother.apk)** (always the latest version), allow your browser to install apps when Android asks, and open it.
 
 Needs Android 12 or later.
 
