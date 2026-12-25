@@ -91,12 +91,48 @@ Needs Android 12 or later.
 - **Repeaters, if you want them.** Turn on **Settings > Advanced > Show repeaters**, then tap a message to see the stations
   it went through, such as "You → N0DIG", with "internet" wherever that was used, and the town each one is near. The places
   come from what the stations announce by radio and a US town list inside the app (US Census Bureau, public domain).
-- **Third repeat, off by default.** Texts ask for two repeats (WIDE1-1,WIDE2-1). A switch in Advanced asks for three.
+- **Third repeat, off by default.** A switch in Advanced asks digipeaters for three repeats instead of two.
 - **RF or internet.** Tap a message to see how it, or its confirmation, came. "RF" means no sign of the internet was
   found. It isn't proof.
 - **UV-Pro channel.** The app saves 144.390 on the radio as "APRS", in group 6, channel 30, and asks first if that
   channel is in use. You can pick another under Advanced settings. Keep the radio's KISS TNC off.
 - **Digipeater.** Off, fill-in (WIDE1-1) or wide-area (WIDE2). While it's on, the radio transmits by itself.
+
+## What's happening under the hood
+
+For the hams who want to know exactly what this puts on the air. All of it is set for you: there's no path, SSID or
+tocall to fill in.
+
+| | What the app does |
+|---|---|
+| Frequency | 144.390 MHz, 1200 baud AFSK, AX.25 UI frames |
+| Path to another ham, and for Public posts | `WIDE1-1,WIDE2-1,NOGATE` |
+| Path to the SMS gateway | `WIDE1-1,WIDE2-1` |
+| With **Third repeat** on (off by default) | `WIDE1-1,WIDE2-2` in place of `WIDE1-1,WIDE2-1` |
+| On a frequency you add as direct | No WIDE at all, just `NOGATE` |
+| SSID | `-15` for everyone, whatever the radio. You can change it in Settings |
+| Tocall | `APZTXT`, from the experimental APZ range |
+| Beacons, position, weather, telemetry | None, ever |
+
+A text looks like this on the air:
+
+    N0AAA-15>APZTXT,WIDE1-1,WIDE2-1,NOGATE::N0BBB-15 :See you at noon{123
+
+- **WIDE1-1,WIDE2-1** asks for two repeats: first any nearby digipeater, fill-ins included, then a wide-area one.
+- **NOGATE** goes last on everything except texts to phones, confirmations included. It asks IGates to keep the packet off
+  APRS-IS. It's a request, and an IGate can ignore it.
+- **Texts to phones** are ordinary APRS messages to `SMS`, starting with `@` and the number. They leave NOGATE off because
+  an IGate has to pass them to the gateway.
+- **Confirmations** are standard APRS acks. A text with no ack is sent up to five times, waiting about 30 seconds, then 1, 2
+  and 4 minutes between tries. After that it shows "Not delivered". It never switches to another route.
+- **Long texts** are split into messages of up to 67 bytes, nine at most, each numbered like `(1/3)` and confirmed separately.
+- **Public posts** are messages to `ALL`. They go out once, with no ack and no retries, three parts at most.
+- **RF or internet** is read from the packet itself: `TCPIP`, `TCPXX` or a `qA` entry in the path, or a third-party (`}`)
+  wrapper.
+- **The digipeater** is off unless you turn it on. Fill-in answers `WIDE1-1` only. Wide-area also answers `WIDE2-N`, and
+  leaves `WIDE3` and up alone. It puts its call in the path and won't repeat the same packet twice within 30 seconds.
+- **On a UV-Pro** the app sends whole packets over the radio's own Bluetooth protocol and the radio does the modem work,
+  which is why its KISS TNC stays off. With a DigiRig or a radio's own USB sound card, the app is the modem.
 
 ## Building
 
