@@ -159,33 +159,59 @@ private fun UvProSettings(engine: Engine, on: Boolean, pick: () -> Unit) {
         x.battery?.let { Hint("Battery $it%") }
         if (x.beacon?.shareLocation == true) Hint("The radio is set to send its own position beacons. They carry no internet block. Turn them off in the radio's menu if you don't want them.", warn = true)
     }
-    if (!c.kiss) {
-        Toggle("Let the app set the radio's frequency", c.autoTune) { v -> engine.settings.update { it.copy(autoTune = v) }; engine.retune() }
-        if (c.autoTune) Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Memory channel it may overwrite")
-                Hint(if (c.slot < 0) "None. It then only uses channels already saved in the radio" else "Channel ${c.slot + 1}")
-            }
-            TextButton({ choosing = true }, enabled = u?.loaded == true) { Text(if (u?.loaded == true) "Choose" else "Connect first") }
+    val groups = u?.dev?.regionCount?.coerceAtLeast(1) ?: 6
+    val channels = u?.dev?.channelCount?.coerceAtLeast(1) ?: 30
+    val place = "group ${minOf(c.group, groups - 1) + 1}, channel ${minOf(c.channel, channels - 1) + 1}"
+    u?.taken?.let { t ->
+        Hint("On the radio, $place already holds ${t.label}. The app needs one channel for ${c.current.mhz}.", warn = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ engine.useChannel(replace = true) }) { Text("Replace it") }
+            OutlinedButton({ choosing = true }) { Text("Choose another") }
         }
     }
-    if (!on) {
-        TextButton({ more = !more }) { Text(if (more) "Fewer options" else "More options") }
-        if (more) {
+    if (!c.kiss && c.autoTune && u?.current != null && u?.taken == null && u?.hz != c.current.hz)
+        OutlinedButton({ engine.useChannel() }) { Text("Set the radio to ${c.current.mhz}") }
+    TextButton({ more = !more }) { Text(if (more) "Hide advanced settings" else "Advanced settings") }
+    if (more) {
+        if (!c.kiss) {
+            Toggle("Let the app set the radio's frequency", c.autoTune) { v -> engine.settings.update { it.copy(autoTune = v) }; engine.retune() }
+            if (c.autoTune) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Channel saved on the radio")
+                    Hint(place.replaceFirstChar { it.uppercase() } + ", named ${c.current.radioName}")
+                }
+                TextButton({ choosing = true }) { Text("Change") }
+            }
+        }
+        if (!on) {
             Choices(listOf(true to "Bluetooth LE", false to "Bluetooth Classic"), c.ble) { v -> engine.settings.update { it.copy(ble = v) } }
             Choices(listOf(false to "Radio's own protocol", true to "KISS TNC"), c.kiss) { v -> engine.settings.update { it.copy(kiss = v) } }
             Hint(if (c.kiss) "For other Bluetooth TNCs, or a UV-Pro with its KISS TNC on. The app can't see or set the frequency this way." else "Turn the radio's KISS TNC off for this.")
         }
     }
-    if (choosing) AlertDialog({ choosing = false }, { TextButton({ choosing = false }) { Text("Close") } }, title = { Text("Which channel may be overwritten?") }, text = {
-        LazyColumn(Modifier.heightIn(max = 420.dp)) {
-            item { PickRow("None", c.slot < 0) { engine.settings.update { it.copy(slot = -1) }; choosing = false } }
-            items(u?.raw.orEmpty().toSortedMap().toList(), key = { it.first }) { (i, raw) ->
-                val ch = RadioChannel.parse(raw)
-                PickRow("${i + 1}. " + if (ch == null || ch.rxHz == 0L) "Empty" else ch.label, c.slot == i) { engine.settings.update { it.copy(slot = i) }; choosing = false; engine.retune() }
+    if (choosing) ChannelPicker(groups, channels, minOf(c.group, groups - 1), minOf(c.channel, channels - 1), { choosing = false }) { g, ch ->
+        choosing = false
+        engine.settings.update { it.copy(group = g, channel = ch) }
+        engine.useChannel()
+    }
+}
+
+/** Where on the radio to keep the app's channel. Everything counts from 0 here and from 1 on screen. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ChannelPicker(groups: Int, channels: Int, group: Int, channel: Int, close: () -> Unit, done: (Int, Int) -> Unit) {
+    var g by rememberSaveable { mutableStateOf(group) }
+    var ch by rememberSaveable { mutableStateOf(channel) }
+    AlertDialog(close, { TextButton({ done(g, ch) }) { Text("Use group ${g + 1}, channel ${ch + 1}") } }, dismissButton = { TextButton(close) { Text("Cancel") } },
+        title = { Text("Channel saved on the radio") }, text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Hint("If the channel is already in use, the app asks before replacing it.")
+                Text("Group", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(groups) { i -> androidx.compose.material3.FilterChip(g == i, { g = i }, { Text("${i + 1}") }) } }
+                Text("Channel", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { repeat(channels) { i -> androidx.compose.material3.FilterChip(ch == i, { ch = i }, { Text("${i + 1}") }) } }
             }
-        }
-    })
+        })
 }
 
 @Composable

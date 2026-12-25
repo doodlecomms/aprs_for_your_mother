@@ -177,6 +177,8 @@ data class RadioChannel(
 data class RadioStatus(
     val powerOn: Boolean, val inTx: Boolean, val squelchOpen: Boolean, val inRx: Boolean,
     val scanning: Boolean, val gpsLocked: Boolean, val channel: Int, val rssi: Int?,
+    /** Channel group the radio is on, from 0; null on old firmware, which doesn't say. */
+    val group: Int? = null,
 ) {
     companion object {
         /** 2-byte (old firmware) or 4-byte form. */
@@ -190,6 +192,7 @@ data class RadioStatus(
                 scanning = Bits.get(d, 6, 1) == 1L, gpsLocked = Bits.get(d, 12, 1) == 1L,
                 channel = (upper shl 4) or lower,
                 rssi = if (ext) (Bits.get(d, 16, 4) * 100 / 15).toInt() else null,
+                group = if (ext) Bits.get(d, 20, 6).toInt() else null,
             )
         }
     }

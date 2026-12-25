@@ -62,18 +62,21 @@ enum class Link { OFF, CONNECTING, READY, PROBLEM }
 /** [text] is one short line for the user. */
 data class Status(val link: Link = Link.OFF, val text: String = "Radio off")
 
-/** What the UV-Pro says about itself. [raw] holds its memory channels as read, by number from 0. */
+/**
+ * What the UV-Pro says about itself. [current] is the channel it's on, as read. [taken] is what fills the channel this
+ * app wanted, until the user says to replace it or picks another.
+ */
 data class UvPro(
     val dev: DevInfo? = null,
     val settings: RadioSettings? = null,
     val status: RadioStatus? = null,
     val beacon: BssInfo? = null,
     val battery: Int? = null,
-    val raw: Map<Int, ByteArray> = emptyMap(),
-    val loaded: Boolean = false,
+    val current: ByteArray? = null,
+    val taken: RadioChannel? = null,
 ) {
     val channel get() = settings?.channelA
-    val hz get() = raw[channel]?.let { RadioChannel.parse(it) }?.let { c -> c.rxHz.takeIf { it == c.txHz } }
+    val hz get() = current?.let { RadioChannel.parse(it) }?.let { c -> c.rxHz.takeIf { it == c.txHz } }
 }
 
 /** Runs the radio link and joins it to the messenger, the database and the digipeater. There is no internet code here. */
@@ -190,6 +193,7 @@ class Engine private constructor(private val ctx: Context) {
             if (c.ble) BleTransport(ctx, device, own) else ClassicTransport(device, 0), own, ::heard, ::say, ::uvproEvent,
             txChannel = { _uvpro.value?.channel },
             channelBusy = { _uvpro.value?.status?.let { (it.rssi ?: 0) > 0 || it.inTx || it.inRx } ?: false },
+            onFrequency = { offFrequency == null },
         )
         link = l
         try {
@@ -297,10 +301,8 @@ class Engine private constructor(private val ctx: Context) {
             dev, ask(Benshi.READ_SETTINGS)?.let(RadioSettings::parse), ask(Benshi.GET_HT_STATUS)?.let(RadioStatus::parse),
             ask(Benshi.READ_BSS_SETTINGS, Benshi.BSS_BODY)?.let(BssInfo::parse), battery(l),
         )
-        val raw = mutableMapOf<Int, ByteArray>()
-        for (i in 0 until minOf(dev.channelCount, 256)) ask(Benshi.READ_RF_CH, byteArrayOf(i.toByte()))?.takeIf { it.size >= RadioChannel.SIZE }?.let { raw[i] = it }
-        _uvpro.update { it?.copy(raw = raw, loaded = true) }
-        say("UV-Pro: firmware ${dev.softVer}, ${raw.size} channels read")
+        say("UV-Pro: firmware ${dev.softVer}, ${dev.regionCount} groups of ${dev.channelCount} channels")
+        recheckUvPro(l)
         tuneUvPro(l, config.current)
         var n = 0
         while (l.connected) {
@@ -313,48 +315,55 @@ class Engine private constructor(private val ctx: Context) {
 
     private val moved = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
+    private fun memory(l: RadioLink) = UvProChannel { command, body, wait -> l.request(command, body, wait) }
+
     /** Reads which channel the radio is on, and that channel's frequency, afresh. */
-    private suspend fun recheckUvPro(l: RadioLink) = tuneLock.withLock {
-        val s = data(l.request(Benshi.READ_SETTINGS))?.let(RadioSettings::parse) ?: return@withLock
-        val id = s.channelA
-        val ch = data(l.request(Benshi.READ_RF_CH, byteArrayOf(id.toByte())))?.takeIf { it.size >= RadioChannel.SIZE } ?: return@withLock
-        _uvpro.update { it?.copy(settings = s, raw = it.raw + (id to ch)) }
-        checkUvPro()
+    private suspend fun recheckUvPro(l: RadioLink) = tuneLock.withLock { if (lookAt(l)) checkUvPro() }
+
+    private suspend fun lookAt(l: RadioLink): Boolean {
+        val m = memory(l)
+        val st = m.status() ?: return false
+        val s = m.settings() ?: return false
+        val ch = m.read(s.channelA) ?: return false
+        _uvpro.update { it?.copy(settings = s, status = st, current = ch) }
+        return true
     }
 
     private suspend fun battery(l: RadioLink): Int? = data(l.request(Benshi.READ_STATUS, Benshi.BATTERY_PERCENT_BODY))?.getOrNull(2)?.let { it.toInt() and 0xFF }
 
+    /** Why the last attempt to set the UV-Pro failed, shown until it is on the right frequency. */
+    @Volatile private var tuneProblem: String? = null
+
+    /** Uses the chosen group and channel even if the radio is on the frequency already; [replace] whatever is there. */
+    fun useChannel(replace: Boolean = false) { scope.launch { (link as? RadioLink)?.takeIf { !config.kiss }?.let { tuneUvPro(it, config.current, move = true, replace) } } }
+
     /**
-     * Puts the UV-Pro on the chosen frequency. A memory channel that already has it is used as it is. Otherwise only
-     * the channel the user set aside is overwritten; without one, nothing on the radio changes.
+     * Puts the UV-Pro on the chosen frequency, in the memory channel set aside for this app. A radio that is already on
+     * the frequency is left as it is, and a channel holding something else is only replaced when the user says so.
      */
-    private suspend fun tuneUvPro(l: RadioLink, want: Preset) = tuneLock.withLock {
+    private suspend fun tuneUvPro(l: RadioLink, want: Preset, move: Boolean = false, replace: Boolean = false) = tuneLock.withLock {
         val u = _uvpro.value ?: return@withLock
-        if (!u.loaded) return@withLock
-        if (u.hz != want.hz && config.autoTune) {
+        if (u.current == null && !lookAt(l)) return@withLock
+        tuneProblem = null
+        _uvpro.update { it?.copy(taken = null) }
+        if ((move || _uvpro.value?.hz != want.hz) && config.autoTune) {
             offFrequency = "Tuning…"
             _status.value = Status(Link.CONNECTING, "Tuning to ${want.mhz}…")
+            val group = config.group.coerceAtMost(maxOf(u.dev?.regionCount ?: 1, 1) - 1)
+            val id = config.channel.coerceAtMost(maxOf(u.dev?.channelCount ?: 1, 1) - 1)
             try {
-                val have = u.raw.entries.firstOrNull { BenshiTune.isPlain(it.value, want.hz) }?.key
-                val id = have ?: config.slot.takeIf { it in u.raw } ?: throw IOException(
-                    "No memory channel on ${want.mhz}. Pick one this app may overwrite, on the Radio screen")
-                if (have == null) {
-                    val r = l.request(BenshiTune.WRITE_RF_CH, BenshiTune.channel(id, want.hz, want.name.take(10), u.raw[id]))
-                    if (data(r) == null) throw IOException("The radio refused ${want.mhz} MHz")
+                val presets = config.presets
+                val taken = memory(l).use(group, id, want.hz, want.radioName, replace) { raw ->
+                    presets.any { BenshiTune.isPlain(raw, it.hz) && RadioChannel.parse(raw)?.name == it.radioName }
                 }
-                val s = data(l.request(Benshi.READ_SETTINGS)) ?: throw IOException("The radio didn't give its settings")
-                l.request(Benshi.WRITE_SETTINGS, BenshiTune.onChannel(s, id))   // not always answered, so read back
-                delay(400)
-                val after = data(l.request(Benshi.READ_SETTINGS))?.let(RadioSettings::parse)
-                val ch = data(l.request(Benshi.READ_RF_CH, byteArrayOf(id.toByte())))
-                _uvpro.update { it?.let { x -> x.copy(settings = after ?: x.settings, raw = if (ch != null) x.raw + (id to ch) else x.raw) } }
-                say("Radio is on ${mhz(_uvpro.value?.hz)} MHz")
+                if (taken != null) {
+                    tuneProblem = "Group ${group + 1}, channel ${id + 1} is in use. Choose what to do on the Radio page"
+                    _uvpro.update { it?.copy(taken = taken) }
+                } else say("Radio is on group ${group + 1}, channel ${id + 1}")
             } catch (e: IOException) {
-                offFrequency = e.message
-                _status.value = Status(Link.PROBLEM, e.message!!)
-                say(e.message!!)
-                return@withLock
+                tuneProblem = e.message
             }
+            if (!lookAt(l)) { tuneProblem = tuneProblem ?: "The radio didn't say which channel it's on"; offFrequency = tuneProblem }
         }
         checkUvPro()
     }
@@ -362,10 +371,11 @@ class Engine private constructor(private val ctx: Context) {
     /** Nothing goes out unless the radio is on the chosen frequency: it might be sitting on a voice repeater. */
     private fun checkUvPro() {
         val u = _uvpro.value ?: return
-        if (!u.loaded) return
+        if (u.current == null) return
         val want = config.current
         val was = _status.value
-        offFrequency = if (u.hz == want.hz) null else "The radio is on ${mhz(u.hz)}, not ${want.mhz}"
+        if (u.hz == want.hz && u.taken == null) tuneProblem = null
+        offFrequency = if (u.hz == want.hz) null else tuneProblem ?: "The radio is on ${mhz(u.hz)}, not ${want.mhz}"
         _status.value = offFrequency?.let { Status(Link.PROBLEM, it) } ?: Status(Link.READY, "UV-Pro · ${want.title}")
         if (_status.value != was && offFrequency != null) say(offFrequency!!)
     }

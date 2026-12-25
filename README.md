@@ -9,8 +9,8 @@ sends a text. No maps, no beacons, no weather, no paths to set up.
 **The app never touches the internet, with one exception: texts to ordinary phones (SMS).** Those go out over the radio like
 everything else, and a volunteer gateway passes them on.
 
-> **Early version.** It has only been tested with a pretend radio so far, not on the air. There is no APK to download yet,
-> so you have to build it yourself. You need an amateur radio license to transmit.
+> **Early version.** It connects to a real UV-Pro and sets its channel, but no message has been sent or received on the air
+> yet. The DigiRigs are untested. There is no APK to download yet, so you have to build it yourself. You need an amateur radio license to transmit.
 
 It's an Android app (12 or later) that works with a BTECH UV-Pro over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
 radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT.
@@ -49,6 +49,8 @@ person texting doesn't have to think about it afterwards.
   muted. Blocking covers every number of a call sign.
 - **RF or internet.** Tap a message to see how it, or its confirmation, came. "RF" means no sign of the internet was
   found. It isn't proof.
+- **UV-Pro channel.** The app saves 144.390 on the radio as "APRS", in group 6, channel 30, and asks first if that
+  channel is in use. You can pick another under Advanced settings. Keep the radio's KISS TNC off.
 - **Digipeater.** Off, fill-in (WIDE1-1) or wide-area (WIDE2). While it's on, the radio transmits by itself.
 
 ## Building

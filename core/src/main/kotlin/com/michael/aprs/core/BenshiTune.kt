@@ -6,6 +6,8 @@ package com.michael.aprs.core
  */
 object BenshiTune {
     const val WRITE_RF_CH = 14
+    /** Body: the channel group, from 0. The radio never answers it. */
+    const val SET_REGION = 60
 
     /** True if channel [c], as read from the radio, already is plain FM on [hz] with no tones and may transmit. */
     fun isPlain(c: ByteArray, hz: Long): Boolean {

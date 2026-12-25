@@ -38,6 +38,8 @@ class RadioLink(
     private val txChannel: () -> Int? = { null },
     /** Radio protocol: true while the radio hears a signal or is transmitting, so we wait before sending. */
     private val channelBusy: () -> Boolean = { false },
+    /** Radio protocol: false while the radio isn't on the right frequency; a packet already waiting is then dropped. */
+    private val onFrequency: () -> Boolean = { true },
 ) : RfLink {
     /** Packets waiting to go out in radio-protocol mode, sent one at a time with each piece confirmed. */
     private val outbox = kotlinx.coroutines.channels.Channel<Pair<ByteArray, (Boolean) -> Unit>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
@@ -151,6 +153,7 @@ class RadioLink(
             var ok = true
             var waited = 0
             while (channelBusy() && waited < 10_000) { kotlinx.coroutines.delay(200); waited += 200 }
+            if (!onFrequency()) { done(false); continue }
             val ch = txChannel()
             for (body in Benshi.dataFragments(ax, ch)) {
                 val st = request(Benshi.HT_SEND_DATA, body)?.firstOrNull()?.toInt()

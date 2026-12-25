@@ -11,6 +11,8 @@ import java.util.Locale
 data class Preset(val name: String, val hz: Long, val network: Boolean) {
     val mhz get() = String.format(Locale.US, "%.3f", hz / 1e6)
     val title get() = "$name · $mhz"
+    /** What the UV-Pro shows for it, 10 letters at most. */
+    val radioName get() = if (network) "APRS" else name.take(10)
 }
 
 enum class RadioKind { UVPRO, DIGIRIG, DEMO }
@@ -26,8 +28,9 @@ data class Config(
     val kiss: Boolean = false,
     /** Set the UV-Pro or CAT radio to the chosen frequency. */
     val autoTune: Boolean = true,
-    /** The UV-Pro memory channel (from 0) this app may overwrite; -1 for none. */
-    val slot: Int = -1,
+    /** The UV-Pro channel group and memory channel, from 0, where this app saves its frequency. */
+    val group: Int = 5,
+    val channel: Int = 29,
     /** Hamlib model for CAT, 0 for none. */
     val catModel: Int = 0,
     val catName: String = "",
@@ -72,7 +75,7 @@ class Settings(ctx: Context) {
         _config.value = c
         prefs.edit().apply {
             putString("call", c.call); putString("kind", c.kind.name); putString("btAddress", c.btAddress); putString("btName", c.btName)
-            putBoolean("ble", c.ble); putBoolean("kiss", c.kiss); putBoolean("autoTune", c.autoTune); putInt("slot", c.slot)
+            putBoolean("ble", c.ble); putBoolean("kiss", c.kiss); putBoolean("autoTune", c.autoTune); putInt("group", c.group); putInt("channel", c.channel)
             putInt("catModel", c.catModel); putString("catName", c.catName); putInt("catBaud", c.catBaud); putBoolean("catPtt", c.catPtt)
             putInt("txDelayMs", c.txDelayMs); putFloat("txLevel", c.txLevel); putInt("preset", c.preset)
             putString("digipeater", c.digipeater); putBoolean("smsNoticeSeen", c.smsNoticeSeen)
@@ -93,7 +96,7 @@ class Settings(ctx: Context) {
         fun s(k: String, v: String) = prefs.getString(k, v) ?: v
         return Config(
             s("call", ""), runCatching { RadioKind.valueOf(s("kind", d.kind.name)) }.getOrDefault(d.kind), s("btAddress", ""), s("btName", ""),
-            prefs.getBoolean("ble", d.ble), prefs.getBoolean("kiss", d.kiss), prefs.getBoolean("autoTune", d.autoTune), prefs.getInt("slot", d.slot),
+            prefs.getBoolean("ble", d.ble), prefs.getBoolean("kiss", d.kiss), prefs.getBoolean("autoTune", d.autoTune), prefs.getInt("group", d.group), prefs.getInt("channel", d.channel),
             prefs.getInt("catModel", d.catModel), s("catName", ""), prefs.getInt("catBaud", d.catBaud), prefs.getBoolean("catPtt", d.catPtt),
             prefs.getInt("txDelayMs", d.txDelayMs), prefs.getFloat("txLevel", d.txLevel), presets, preset,
             s("digipeater", d.digipeater), prefs.getBoolean("smsNoticeSeen", false),
