@@ -84,7 +84,7 @@ fun <T> Choices(options: List<Pair<T, String>>, selected: T, pick: (T) -> Unit) 
     for ((v, label) in options) FilterChip(v == selected, { pick(v) }, { Text(label) })
 }
 
-fun copy(ctx: Context, text: String) = ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("APRS Text", text))
+fun copy(ctx: Context, text: String) = ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("APRS for Your Mother", text))
 
 fun nameOf(peer: String, contacts: List<Contact>) = contacts.firstOrNull { it.key == peer }?.name ?: when {
     SmsGateway.isPhone(peer) -> SmsGateway.show(peer)

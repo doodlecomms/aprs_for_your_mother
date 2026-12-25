@@ -385,7 +385,7 @@ fun SettingsScreen(engine: Engine, back: () -> Unit) {
                 }
             }
             Section("About") {
-                Text("APRS Text ${BuildConfig.VERSION_NAME}")
+                Text("APRS for Your Mother ${BuildConfig.VERSION_NAME}")
                 Hint("Free software under the GNU GPL, version 3 or later, with no warranty. Based on APRS++ by Michael Howard, N4MAH, and changed. Radio control from FieldMail (MIT) and Hamlib (LGPL). Packet-origin and phone-text rules follow HTCommander by Ylian Saint-Hilaire (Apache 2.0). USB serial by mik3y (MIT).")
                 TextButton({ licence = ctx.assets.open("LICENSE").bufferedReader().readText() }) { Text("Read the licence") }
             }
