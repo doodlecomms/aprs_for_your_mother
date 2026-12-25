@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aprstext.BuildConfig
+import app.aprstext.data.Config
 import app.aprstext.data.Preset
 import app.aprstext.data.RadioKind
 import app.aprstext.radio.Engine
@@ -247,7 +248,7 @@ private fun FrequencySettings(engine: Engine) {
         Row(Modifier.fillMaxWidth().clickable { engine.choosePreset(i) }, verticalAlignment = Alignment.CenterVertically) {
             RadioButton(c.preset == i, { engine.choosePreset(i) })
             Column(Modifier.weight(1f)) { Text(p.title); Hint(if (p.network) "APRS network, through digipeaters" else "Direct, station to station") }
-            if (i >= 2) TextButton({
+            if (i >= Config.DEFAULTS.size) TextButton({
                 engine.settings.update { x -> x.copy(presets = x.presets.filterIndexed { k, _ -> k != i }, preset = when { x.preset == i -> 0; x.preset > i -> x.preset - 1; else -> x.preset }) }
                 if (c.preset == i) engine.retune()
             }) { Text("Remove") }

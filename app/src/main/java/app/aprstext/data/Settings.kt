@@ -49,10 +49,16 @@ data class Config(
     val current get() = presets.getOrElse(preset) { presets.first() }
 
     companion object {
-        val DEFAULTS = listOf(
-            Preset("APRS North America", 144_390_000, true),
-            Preset("APRS Europe", 144_800_000, true),
-        )
+        val DEFAULTS = listOf(Preset("APRS North America", 144_390_000, true))
+
+        /** A preset that 0.2.0 and earlier saved on the phone. */
+        private val DROPPED = Preset("APRS Europe", 144_800_000, true)
+
+        /** Saved [presets] without [DROPPED], and where the chosen one is now (the first, if it was the dropped one). */
+        fun clean(presets: List<Preset>, chosen: Int): Pair<List<Preset>, Int> {
+            val kept = presets.filter { it != DROPPED }.ifEmpty { DEFAULTS }
+            return kept to kept.indexOf(presets.getOrNull(chosen)).coerceAtLeast(0)
+        }
     }
 }
 
@@ -79,16 +85,17 @@ class Settings(ctx: Context) {
 
     private fun load(): Config {
         val d = Config()
-        val presets = runCatching {
+        val saved = runCatching {
             val a = JSONArray(prefs.getString("presets", null)!!)
             (0 until a.length()).map { a.getJSONObject(it) }.map { Preset(it.getString("name"), it.getLong("hz"), it.getBoolean("network")) }
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: d.presets
+        val (presets, preset) = Config.clean(saved, prefs.getInt("preset", 0))
         fun s(k: String, v: String) = prefs.getString(k, v) ?: v
         return Config(
             s("call", ""), runCatching { RadioKind.valueOf(s("kind", d.kind.name)) }.getOrDefault(d.kind), s("btAddress", ""), s("btName", ""),
             prefs.getBoolean("ble", d.ble), prefs.getBoolean("kiss", d.kiss), prefs.getBoolean("autoTune", d.autoTune), prefs.getInt("slot", d.slot),
             prefs.getInt("catModel", d.catModel), s("catName", ""), prefs.getInt("catBaud", d.catBaud), prefs.getBoolean("catPtt", d.catPtt),
-            prefs.getInt("txDelayMs", d.txDelayMs), prefs.getFloat("txLevel", d.txLevel), presets, prefs.getInt("preset", 0),
+            prefs.getInt("txDelayMs", d.txDelayMs), prefs.getFloat("txLevel", d.txLevel), presets, preset,
             s("digipeater", d.digipeater), prefs.getBoolean("smsNoticeSeen", false),
             prefs.getStringSet("blocked", null)?.toSet() ?: emptySet(), prefs.getStringSet("muted", null)?.toSet() ?: emptySet(),
         )

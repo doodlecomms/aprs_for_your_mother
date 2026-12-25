@@ -14,6 +14,7 @@ everything else, and a volunteer gateway passes them on.
 
 It's an Android app (12 or later) that works with a BTECH UV-Pro over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
 radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT.
+It's made for North America and starts on 144.390 MHz.
 
 Questions and ideas are welcome in Discussions, and bugs in Issues.
 
