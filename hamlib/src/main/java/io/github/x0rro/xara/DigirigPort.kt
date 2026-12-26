@@ -22,10 +22,11 @@ class DigirigPort private constructor(private val rig: HamlibRig?, private val s
         else -> "DigiRig Lite"
     }
     val canTune get() = rig != null
+    /** Keying goes through the sound chip itself (a DigiRig Lite). Done while the chip is recording, it stops the sound input for about 2 seconds. */
+    val keysSoundChip get() = gpio != null
     @Volatile private var keyed = false
 
     @Synchronized fun key(on: Boolean) {
-        // Both when there are both: an un-key has to reach each line even if the other fails.
         if (on) keyed = true
         if (catPtt) {
             // Hamlib reads the radio's transmit state back where it can, so a failed un-key shows up here.
@@ -33,6 +34,7 @@ class DigirigPort private constructor(private val rig: HamlibRig?, private val s
             if (!on) keyed = false
             return
         }
+        // Both when there are both: an un-key has to reach each line even if the other fails.
         val rts = !serial || RigUsbSerial.setRts(if (on) 1 else 0) == 0
         val pin = gpio?.key(on) ?: true
         if (!rts || !pin) throw java.io.IOException("The $name didn't take the ${if (on) "key" else "un-key"} command")

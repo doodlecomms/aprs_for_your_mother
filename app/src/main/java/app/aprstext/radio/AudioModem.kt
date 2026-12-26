@@ -2,13 +2,10 @@ package app.aprstext.radio
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.AudioTimestamp
-import android.media.AudioTrack
 import android.media.MediaRecorder
 import com.michael.aprs.core.AfskDemodulator
 import com.michael.aprs.core.AfskModulator
@@ -33,8 +30,10 @@ interface RfLink {
 }
 
 /**
- * The 1200-baud modem over a DigiRig's sound card. Based on APRS++'s AudioModemLink, with three changes:
+ * The 1200-baud modem over a DigiRig's sound card. Based on APRS++'s AudioModemLink, with five changes:
  *  - It only ever uses a USB sound card. APRS++ falls back to the phone's own speaker and microphone.
+ *  - The sound output stays open between packets ([UsbSpeaker]), instead of being opened for each one.
+ *  - With a DigiRig Lite, it stops listening just before it keys and starts again right after it un-keys.
  *  - It un-keys when Android says the last sample has been played, instead of after a fixed time, which could cut
  *    off the end of a packet.
  *  - It reports whether each packet was really played.
@@ -51,6 +50,8 @@ class AudioModemLink(
     @Volatile override var connected = false
         private set
     @Volatile private var running = true
+    /** The sound input is closed for a transmission. */
+    @Volatile private var paused = false
     private val queue = Channel<Pair<FloatArray, (Boolean) -> Unit>>(Channel.UNLIMITED)
     @Volatile private var demod: AfskDemodulator? = null
     /** Input level 0 to 1, for the meter. */
@@ -60,6 +61,11 @@ class AudioModemLink(
     suspend fun run(onReady: () -> Unit) = withContext(Dispatchers.IO) {
         val input = usb(ctx, true) ?: throw IOException("Android doesn't show a USB sound input")
         val output = usb(ctx, false) ?: throw IOException("Android doesn't show a USB sound output")
+        val speaker = UsbSpeaker(output, RATE)
+        try { listen(input, speaker, onReady) } finally { speaker.close() }
+    }
+
+    private suspend fun listen(input: AudioDeviceInfo, speaker: UsbSpeaker, onReady: () -> Unit) {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.UNPROCESSED, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, RATE))
         if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); throw IOException("Can't open the sound input. Is the microphone permission on?") }
@@ -71,13 +77,16 @@ class AudioModemLink(
             connected = true
             onReady()
             coroutineScope {
-                val tx = launch { transmitLoop(output) }
+                val tx = launch { transmitLoop(speaker, rec) }
                 val shorts = ShortArray(2048)
                 val floats = FloatArray(2048)
                 while (running && isActive) {
+                    if (paused) { delay(5); continue }
                     val n = rec.read(shorts, 0, shorts.size)
+                    if (paused) continue
                     if (n < 0) throw IOException("The sound input stopped ($n)")
                     if (rec.routedDevice?.let { !isUsb(it) } == true) throw IOException("The USB sound input went away")
+                    speaker.check()
                     for (i in 0 until n) floats[i] = shorts[i] / 32768f
                     d.feed(floats, n)
                 }
@@ -92,7 +101,7 @@ class AudioModemLink(
         }
     }
 
-    private suspend fun transmitLoop(output: AudioDeviceInfo) {
+    private suspend fun transmitLoop(speaker: UsbSpeaker, rec: AudioRecord) {
         for ((audio, done) in queue) {
             var ok = false
             try {
@@ -100,7 +109,7 @@ class AudioModemLink(
                 var waited = 0
                 while (demod?.busy == true && waited < 10_000) { delay(100); waited += 100 }
                 delay((0..300).random().toLong())
-                ok = play(output, audio)
+                ok = if (port.keysSoundChip) deaf(rec) { play(speaker, audio) } else play(speaker, audio)
             } catch (e: IOException) {
                 onInfo("Not sent: ${e.message}")
             } finally {
@@ -109,37 +118,42 @@ class AudioModemLink(
         }
     }
 
-    private suspend fun play(output: AudioDeviceInfo, audio: FloatArray): Boolean {
-        // A little silence at each end: time to check where the sound is going, and for a slow USB buffer to drain.
-        val data = FloatArray(LEAD + audio.size + TAIL).also { audio.copyInto(it, LEAD) }
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(data.size * 4)
-            .build()
+    /** Runs [send] with the sound input closed. */
+    private suspend fun deaf(rec: AudioRecord, send: suspend () -> Boolean): Boolean {
+        paused = true
         try {
-            if (!track.setPreferredDevice(output)) throw IOException("Android won't play through the USB sound card")
-            if (track.write(data, 0, data.size, AudioTrack.WRITE_BLOCKING) != data.size) throw IOException("the sound didn't load")
+            rec.stop()
+            delay(CLOSE_MS)
+            return send()
+        } finally {
+            // If it doesn't start, the next read fails and the radio reconnects.
+            runCatching { rec.startRecording() }
+            paused = false
+        }
+    }
+
+    private suspend fun play(speaker: UsbSpeaker, audio: FloatArray): Boolean {
+        speaker.check()
+        if (!speaker.onUsb) throw IOException("the USB sound card isn't ready")
+        val limit = System.nanoTime() + (audio.size * 1000L / RATE + 3_000) * 1_000_000
+        val burst = speaker.feed.start(audio)
+        try {
+            // Key just before the first tone comes out, not when it's handed over: Android holds it for a moment.
+            while (burst.first < 0 || (speaker.played() ?: burst.first) < burst.first - LEAD) {
+                speaker.check()
+                if (System.nanoTime() > limit) throw IOException("the sound didn't start")
+                delay(5)
+            }
             port.key(true)
-            track.play()
-            val started = System.nanoTime()
-            val limit = data.size * 1000L / RATE + 1_500
-            val stamp = AudioTimestamp()
             while (true) {
                 delay(10)
-                if (track.routedDevice?.let { !isUsb(it) } == true) throw IOException("the sound was going somewhere other than the USB sound card")
-                val ms = (System.nanoTime() - started) / 1_000_000
-                val played = if (track.getTimestamp(stamp) && stamp.nanoTime > started)
-                    stamp.framePosition + (System.nanoTime() - stamp.nanoTime) * RATE / 1_000_000_000 else 0L
-                // The packet has ended once we're into the silence after it.
-                if (played >= LEAD + audio.size + TAIL / 4) return true
-                if (ms > limit) return track.playbackHeadPosition >= LEAD + audio.size
+                speaker.check()
+                if ((speaker.played() ?: 0L) >= burst.end + TAIL) return true
+                if (System.nanoTime() > limit) return speaker.handedOver() >= burst.end
             }
         } finally {
             withContext(NonCancellable) {
-                runCatching { track.pause(); track.flush() }
-                track.release()
+                speaker.feed.stop(burst)
                 if (!port.unkey()) onInfo("The radio may still be transmitting: couldn't un-key it. Unplug the cable or switch the radio off.")
             }
         }
@@ -153,8 +167,11 @@ class AudioModemLink(
 
     companion object {
         const val RATE = 48_000
-        private const val LEAD = RATE * 80 / 1000
-        private const val TAIL = RATE * 120 / 1000
+        /** Keyed this long before the first tone, as in APRS++, and for this long after the last. */
+        private const val LEAD = RATE * 30 / 1000
+        /** Time for Android to close the sound input. */
+        private const val CLOSE_MS = 100L
+        private const val TAIL = RATE * 30 / 1000
 
         fun isUsb(d: AudioDeviceInfo) = d.type == AudioDeviceInfo.TYPE_USB_DEVICE || d.type == AudioDeviceInfo.TYPE_USB_HEADSET
 

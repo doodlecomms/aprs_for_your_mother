@@ -82,6 +82,34 @@ class MessengerTest {
         assertEquals(MsgState.DELIVERED, s.byId(x.id)!!.state)
     }
 
+    @Test fun theNextTextWaitsForTheAckOfTheLastOne() {
+        val a = send("N0BBB", "one")
+        val b = m.compose("N0BBB", "two", 100)!!.first()
+        assertNull(m.due(100, true)); assertNull(m.due(5_999, true))
+        // No ack: it goes once the wait is over.
+        assertEquals(b.id, m.due(6_000, true)!!.id); m.sent(b.id, true, 6_000)
+        // Acked: the next goes at once.
+        val c = m.compose("N0CCC", "three", 6_100)!!.first()
+        assertNull(m.due(7_000, true))
+        rx("N0BBB>APRS::N0AAA-7  :ack${b.wireId}", 8_000)
+        assertEquals(c.id, m.due(8_000, true)!!.id); m.sent(c.id, true, 8_000)
+        // Stopped by the user: nothing left to wait for.
+        val d = m.compose("N0BBB", "four", 8_100)!!.first()
+        assertNull(m.due(8_500, true))
+        m.stop(c.id)
+        assertEquals(d.id, m.due(8_500, true)!!.id)
+        assertEquals("the first is still waiting for its retry", MsgState.SENT, s.byId(a.id)!!.state)
+    }
+
+    @Test fun confirmingOthersAndPublicPostsDontWait() {
+        send("N0BBB", "one")
+        assertNotNull(rx("N0CCC>APRS::N0AAA-7  :hey{5", 1_000).ack)
+        val p = m.compose(PublicChat.KEY, "hello all", 6_000)!!.first()
+        assertEquals(p.id, m.due(6_000, true)!!.id); m.sent(p.id, true, 6_000)
+        val x = m.compose("N0BBB", "two", 6_100)!!.first()
+        assertEquals("nobody confirms a public post", x.id, m.due(6_100, true)!!.id)
+    }
+
     @Test fun aRadioThatCouldntSendUsesNoTry() {
         val x = m.compose("N0BBB", "hi", 0)!!.first()
         m.due(0, true); m.sent(x.id, false, 0)
@@ -181,11 +209,12 @@ class MessengerTest {
     @Test fun ourOwnPacketsHeardBackAreNotASecondPhone() {
         fun back(f: Ax25Frame) = m.receive(Provenance.read(f.copy(path = listOf("N0DIG*", "WIDE1*") + f.path.drop(1))), 100_000).clash
         m.receive(Provenance.read(Ax25Frame.fromTnc2("N0DIG>APRS:>on the air")!!), 0)
-        for (peer in listOf("N0BBB-15", "@5551234567", PublicChat.KEY)) assertFalse(peer, back(m.frame(send(peer, "caf\u00e9 "), true)))
+        for ((i, peer) in listOf("N0BBB-15", "@5551234567", PublicChat.KEY).withIndex())
+            assertFalse(peer, back(m.frame(send(peer, "caf\u00e9 ", i * Messenger.LISTEN_MS), true)))
         val a = rx("N0BBB-15>APZTXT::N0AAA-7  :hi{42", 1_000).ack!!
         assertFalse("our confirmation", back(Outgoing.ack("N0AAA-7", a.to, a.rawId, true)))
         // Deleted here while a digipeater still had it.
-        val f = m.frame(send("N0CCC-15", "bye"), true); s.all.clear()
+        val f = m.frame(send("N0CCC-15", "bye", 3 * Messenger.LISTEN_MS), true); s.all.clear()
         assertFalse(back(f))
     }
 
@@ -276,11 +305,11 @@ class MessengerTest {
     }
 
     @Test fun partsAllGoOnceBeforeAnyRepeat() {
-        val parts = m.compose("N0BBB", "word ".repeat(40), 0)!!
-        assertTrue(parts.size >= 3); assertTrue(parts.all { it.group == parts[0].id })
-        val order = parts.map { m.due(0, true)!!.id.also { id -> m.sent(id, true, 0) } }
+        val parts = m.compose("N0BBB", "word ".repeat(80), 0)!!
+        assertTrue("still sending when the first is due again", parts.size * Messenger.LISTEN_MS > Messenger.WAITS[0]); assertTrue(parts.all { it.group == parts[0].id })
+        val order = parts.indices.map { i -> (i * Messenger.LISTEN_MS).let { t -> m.due(t, true)!!.id.also { id -> m.sent(id, true, t) } } }
         assertEquals(parts.map { it.id }, order)
-        assertNull(m.due(0, true))
+        assertEquals(parts[0].id, m.due(parts.size * Messenger.LISTEN_MS, true)!!.id)
     }
 
     @Test fun stopAndRetry() {

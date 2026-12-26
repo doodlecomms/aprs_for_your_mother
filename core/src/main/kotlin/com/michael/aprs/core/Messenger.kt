@@ -67,6 +67,7 @@ interface MessageStore {
  *
  * Rules worth knowing:
  *  - When tries run out a message fails. Nothing switches to another route.
+ *  - After a text, the next one waits a moment for its ack, so we don't transmit over it. Acks we owe others don't wait.
  *  - An ack that shows internet marks is recorded as INTERNET, never as RF. A clean copy heard later upgrades it.
  *  - A copy of a text from another user of this app that came through the internet isn't acked, so an ack between
  *    two users of this app means a copy arrived with no internet marks.
@@ -79,6 +80,8 @@ class Messenger(
     private val blocked: () -> Set<String> = { emptySet() },
 ) {
     private var sending: Pair<Long, Long>? = null
+    /** The text last sent and when: nothing else is sent for [LISTEN_MS] unless its ack comes first. */
+    private var listening: Pair<Long, Long>? = null
     private val ackedAt = LinkedHashMap<String, Long>()
     /** What this app has put on the air since it started, to tell our own packets from another phone's under our name. */
     private val ours = LinkedHashSet<String>()
@@ -110,6 +113,8 @@ class Messenger(
     fun due(now: Long, sms: Boolean): Msg? {
         sending?.let { (_, since) -> if (now - since < SEND_TIMEOUT) return null }
         sending = null
+        listening?.let { (id, since) -> if (now - since in 0 until LISTEN_MS && store.byId(id)?.waiting == true) return null }
+        listening = null
         val ready = store.waiting().filter { it.nextAt <= now && (sms || it.addressee != SmsGateway.CALL) }
         ready.filter { it.tries >= WAITS.size }.forEach { store.update(it.copy(state = MsgState.FAILED)) }
         val m = ready.filter { it.tries < WAITS.size }.minWithOrNull(compareBy({ it.tries }, { it.id })) ?: return null
@@ -131,6 +136,7 @@ class Messenger(
         val m = store.byId(id) ?: return
         if (ok && bytes != null) store.keepPacket(id, now, true, bytes, null)
         if (!m.waiting) return
+        if (ok && !m.public) listening = id to now
         store.update(
             if (ok && m.public) m.copy(state = MsgState.POSTED, tries = 1, nextAt = now)
             else if (ok) m.copy(state = if (m.state == MsgState.PENDING) MsgState.SENT else m.state, tries = m.tries + 1,
@@ -139,7 +145,7 @@ class Messenger(
         )
     }
 
-    fun linkLost() { sending = null }
+    fun linkLost() { sending = null; listening = null }
 
     /** On connecting: a text that has been waiting since yesterday shouldn't go out by surprise. */
     fun expire(now: Long) = store.waiting().filter { now - it.at > EXPIRE_MS }.forEach { store.update(it.copy(state = MsgState.FAILED)) }
@@ -309,6 +315,8 @@ class Messenger(
     companion object {
         /** After each try, how long to wait for the ack. After the last one the message fails. */
         val WAITS = longArrayOf(30_000, 60_000, 120_000, 240_000, 60_000)
+        /** How long to keep the channel clear for an ack: the other radio has to hear the text, decode it and key up. */
+        const val LISTEN_MS = 6_000L
         const val ACK_EVERY_MS = 30_000L
         const val DUPLICATE_MS = 30 * 60_000L
         const val DUPLICATE_NO_ID_MS = 2 * 60_000L

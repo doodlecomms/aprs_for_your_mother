@@ -137,7 +137,8 @@ A text looks like this on the air:
 - **Texts to phones** are ordinary APRS messages to `SMS`, starting with `@` and the number. They leave NOGATE off because
   an IGate has to pass them to the gateway.
 - **Confirmations** are standard APRS acks. A text with no ack is sent up to five times, waiting about 30 seconds, then 1, 2
-  and 4 minutes between tries. After that it shows "Not delivered". It never switches to another route.
+  and 4 minutes between tries. After that it shows "Not delivered". It never switches to another route. After each text,
+  the app keeps quiet for up to 6 seconds so it doesn't send the next one over the confirmation.
 - **Long texts** are split into messages of up to 67 bytes, nine at most, each numbered like `(1/3)` and confirmed separately.
 - **Public posts** are messages to `ALL`. They go out once, with no ack and no retries, three parts at most.
 - **RF or internet** is read from the packet itself: `TCPIP`, `TCPXX` or a `qA` entry in the path, or a third-party (`}`)
