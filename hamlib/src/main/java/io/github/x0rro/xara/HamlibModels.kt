@@ -29,22 +29,37 @@ object HamlibModels {
     /** Hamlib's version, or null if it cannot load on this phone. */
     fun version(): String? = if (HamlibRig.load()) HamlibRig.version() else null
 
-    /** Marked as transceivers by Hamlib, but no radio a phone on a cable can send Winlink mail with. */
-    private val NOT_FOR_WINLINK = setOf(
-        2038, // Elecraft XG3: a signal generator
-        2048, // FlexRadio/Apache PowerSDR: a program on a computer
-        2054, // TAPR Thetis: a program on a computer
-        2040, // OpenHPSDR PiHPSDR: a program on a computer
-        2056, // SDR Radio SDRConsole: a program on a computer
-        36001, // MDS 4710: an industrial data radio
-        36002, // MDS 9710: an industrial data radio
-        35001, // GOMSPACE GS100: a satellite radio
+    /**
+     * Radios that transmit FM on 2 meters or 70 centimeters as they come, by Hamlib model number. Kept by hand, because
+     * Hamlib's own band lists are wrong for some: they give the HF-only Xiegu G90 2 meter FM, and the AnyTone D578 none.
+     * Radios that only do it with an optional module (FT-767GX, K3, K3S, KX3) are left out.
+     */
+    private val FM_2M_70CM = setOf(
+        1001, 1038, // Yaesu FT-847, FT-847UNI
+        1010, 1020, 1021, 1022, // FT-736R, FT-817, FT-100, FT-857
+        1023, 1043, 1035, 1041, 1051, // FT-897, FT-897D, FT-991, FT-818, FTX-1
+        2006, 2007, 2008, 2014, // Kenwood TS-711, TS-790, TS-811, TS-2000
+        2017, 2019, 2020, 2023, 2033, 2042, // TH-D7A, TH-F6A, TH-F7E, TH-G71, TH-D72A, TH-D74
+        2026, 2027, 2034, 2035, // TM-D700, TM-V7, TM-D710(G), TM-V71(A)
+        2046, // Hilberling PT-8000A
+        3003, 3004, 3006, 3007, // Icom IC-271, IC-275, IC-471, IC-475
+        3009, 3010, 3011, 3023, 3046, // IC-706, IC-706MkII, IC-706MkIIG, IC-746, IC-746PRO
+        3032, 3034, 3035, 3044, 3068, 3081, // IC-820H, IC-821H, IC-970, IC-910, IC-9100, IC-9700
+        3060, 3070, 3085, 3090, // IC-7000, IC-7100, IC-705, IC-905
+        3065, 3071, 3072, 3082, 3083, 3084, 3093, // IC-92D, ID-5100, IC-2730, ID-4100, ID-31, ID-51, ID-52
+        22001, // TAPR DSP-10
+        28001, // Philips/Simoco PRM8060
+        31001, 31002, // Dorji DRA818V, DRA818U
+        37001, // AnyTone D578A
+        40001, 40002, // GUOHETEC PMR-171, Q900
     )
 
-    /** The models to choose from: [all] without receivers, scanners, test equipment and [NOT_FOR_WINLINK].
+    fun fm2mOr70cm(id: Int): Boolean = id in FM_2M_70CM
+
+    /** The models to choose from: those that can send FM on 2 meters or 70 centimeters.
      *  One chosen earlier keeps working ([find]). [simulated]: also offer Hamlib's simulated radio. */
     fun offered(simulated: Boolean): List<RadioModel>? = all()?.filter { m ->
-        if (m.support == RadioSupport.SIMULATED) simulated else m.transmits && m.id !in NOT_FOR_WINLINK
+        if (m.support == RadioSupport.SIMULATED) simulated else fm2mOr70cm(m.id)
     }
 
     /** Every serial model, tested ones first; null if Hamlib cannot load on this phone. */

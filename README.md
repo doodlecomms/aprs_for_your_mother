@@ -24,11 +24,12 @@ sends a text. No maps, no beacons, no weather, no paths to set up.
 everything else, and a volunteer gateway passes them on.
 
 > **Early version.** Tried on the air with a UV-Pro: texting a cell phone, getting its reply, posting to the Public chat, and
-> texting a UV-50PRO two miles away. Not tried yet: simplex frequencies, the digipeater, and the DigiRigs. You need an amateur
-> radio license to transmit.
+> texting a UV-50PRO two miles away. Also tried with a Yaesu FT-857D over CAT. Not tried yet: simplex frequencies, the
+> digipeater, and the DigiRig Lite. You need an amateur radio license to transmit.
 
 It's an Android app (12 or later) that works with a BTECH UV-Pro or UV-50PRO over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
-radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT.
+radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT; the app lists the ones that
+transmit FM on 2 meters or 70 centimeters.
 It's made for North America and starts on 144.390 MHz.
 
 Questions and ideas are welcome in Discussions, and bugs in Issues.
