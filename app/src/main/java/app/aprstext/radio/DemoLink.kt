@@ -4,6 +4,7 @@ import com.michael.aprs.core.Aprs
 import com.michael.aprs.core.AprsData
 import com.michael.aprs.core.Ax25Frame
 import com.michael.aprs.core.Calls
+import com.michael.aprs.core.Outgoing
 import com.michael.aprs.core.PublicChat
 import com.michael.aprs.core.SmsGateway
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ class DemoLink(private val scope: CoroutineScope, private val onFrame: (Ax25Fram
             val d = Aprs.parseInfo(frame.infoText) as? AprsData.Message ?: return@launch
             delay(900)
             onFrame(frame.copy(path = listOf("N0DIG*", "WIDE1*") + frame.path.drop(1)))
-            onFrame(Ax25Frame("N0DIG", "APRS", emptyList(), "!4001.51N/10516.51W#pretend digipeater".toByteArray(Charsets.ISO_8859_1)))
+            onFrame(Ax25Frame("N0DIG", "APRS", emptyList(), "!4001.  N/10516.  W#pretend digipeater".toByteArray(Charsets.ISO_8859_1)))
             delay(1200)
             val me = frame.source
             fun rf(from: String, info: String) = Ax25Frame(from, "APRS", listOf("N0DIG*"), info.toByteArray(Charsets.ISO_8859_1))
@@ -45,8 +46,8 @@ class DemoLink(private val scope: CoroutineScope, private val onFrame: (Ax25Fram
                 PublicChat.KEY -> {
                     onFrame(rf("N0AAA", Aprs.messageInfo(PublicChat.KEY, "Morning! Loud and clear", null))); delay(1500)
                     onFrame(net("N0BBB-9", Aprs.messageInfo("CQ", "Anyone else around today?", null)))
-                    // Something else on the air under our own name, and a text to our other number.
-                    onFrame(rf(me, ">another station")); onFrame(rf("N0AAA", Aprs.messageInfo(Calls.base(me), "Trying your plain call", "${n++}")))
+                    // A second phone with this app under our own name, and a text to our other number.
+                    onFrame(rf(me, Aprs.messageInfo("N0CCC", "Sent from another phone", "9")).copy(dest = Outgoing.TOCALL)); onFrame(rf("N0AAA", Aprs.messageInfo(Calls.base(me), "Trying your plain call", "${n++}")))
                 }
                 SmsGateway.CALL -> {
                     onFrame(net("SMS", Aprs.ackInfo(me, d.rawId!!))); delay(1500)

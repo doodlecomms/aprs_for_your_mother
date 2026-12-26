@@ -87,12 +87,15 @@ Needs Android 12 or later.
 - **One contact, two ways to reach them.** A contact can have a call sign and a cell phone. Every chat is labeled Radio or
   Cell phone, and the app says which one a text is going to before the first one goes. It never switches between them.
 - **Your number.** Type your call sign and the app adds -15, the same for everyone, so other users only need your call
-  sign. A message from another user of this app is confirmed whichever of your numbers they typed.
+  sign. The app warns you when it hears another station, or a second phone with this app, using your call sign and
+  number. A message from another user of this app is confirmed whichever of your numbers they typed.
 - **Public chat.** Messages to the APRS groups ALL, CQ and QST. Posts go out once and nobody confirms them. Any chat can be
   muted. Blocking covers every number of a call sign.
 - **Repeaters, if you want them.** Turn on **Settings > Advanced > Show repeaters**, then tap a message to see the stations
   it went through, such as "You → N0DIG", with "internet" wherever that was used, and the town each one is near. The places
-  come from what the stations announce by radio and a US town list inside the app (US Census Bureau, public domain).
+  come from what the stations announce by radio and a US town list inside the app (US Census Bureau, public domain). Tap
+  a repeater to open its spot in your phone's own map app, which may use the internet. This app still doesn't.
+  "Approximate" means the station left digits off the position it announced.
 - **Third repeat, off by default.** A switch in Advanced asks digipeaters for three repeats instead of two.
 - **RF or internet.** Tap a message to see how it, or its confirmation, came. "RF" means no sign of the internet was
   found. It isn't proof.

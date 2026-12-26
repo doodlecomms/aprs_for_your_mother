@@ -282,6 +282,9 @@ fun ChatScreen(engine: Engine, peer: String, back: () -> Unit, chat: (String) ->
                         b.first.from?.let { f -> Sender(nameOf(f, contacts), { chat(f) }) { blocking = f } }
                         b.first.sentTo?.let { Hint("Sent to $it. This app is ${config.call}") }
                         BubbleView(engine, b, phone) { route(b.messages.map { it.id }) }
+                        if (b === bubbles.last()) Calls.missingNumber(peer, bubbles.flatMap { it.messages })?.let {
+                            Hint("They may have it. If they use another app, start a new chat with their exact number, such as $it.")
+                        }
                     }
                 }
                 if (public) item("about") {
@@ -600,9 +603,11 @@ fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
                 phone -> "Texts with phones always go through an internet gateway."
                 !b.outgoing && route == Route.RF -> "This text arrived with no sign of the internet."
                 !b.outgoing && route == Route.INTERNET -> "This text came through an internet gateway" + (b.messages.firstNotNullOfOrNull { it.gateway }?.let { " ($it)" } ?: "") + "."
+                !b.outgoing && b.messages.none { it.gateway != null } -> "This text mentions the internet in a way that doesn't show whether it was used."
                 !b.outgoing -> "A gateway passed this text on without saying where it came from."
                 route == Route.RF -> "The other station's confirmation came back with no sign of the internet."
                 route == Route.INTERNET -> "The other station's confirmation came back through an internet gateway" + (b.messages.firstNotNullOfOrNull { it.gateway }?.let { " ($it)" } ?: "") + "."
+                b.state == MsgState.DELIVERED && b.messages.none { it.gateway != null } -> "The confirmation mentions the internet in a way that doesn't show whether it was used."
                 b.state == MsgState.DELIVERED -> "The confirmation came through a gateway that didn't say where it came from."
                 else -> "No confirmation has come back yet."
             })
@@ -623,27 +628,56 @@ fun RouteScreen(engine: Engine, ids: List<Long>, back: () -> Unit) {
 @Composable
 private fun Repeaters(engine: Engine, b: Bubble, heard: List<Heard>) {
     Text("Repeaters", style = MaterialTheme.typography.titleMedium)
+    val calls = heard.flatMap(Trace::stations).distinct()
+    val spots = calls.mapNotNull { c -> engine.stations.at(c)?.let { c to Spot(it.first, it.second, engine.stations.approximate(c)) } }.toMap()
     val (mine, theirs) = heard.partition { b.outgoing && (it.data as? AprsData.Message)?.addressee.equals(b.first.addressee, true) }
     if (b.outgoing) {
         Text("Your text", fontWeight = FontWeight.SemiBold)
         val routes = mine.map(Trace::ours).distinct()
-        routes.forEach { Text(it) }
+        routes.forEach { Chain(it, spots) }
         Hint(if (routes.isEmpty()) "Your radio didn't hear a repeater send it on. One may still have."
             else "These are the repeaters your radio heard. Others farther away may have passed it on too.")
     }
     if (!b.outgoing || !b.first.public) {
         if (b.outgoing) Text(if (SmsGateway.isPhone(b.first.peer)) "The SMS gateway's answer" else "Their confirmation", fontWeight = FontWeight.SemiBold)
         val routes = theirs.map(Trace::toUs).distinct()
-        routes.forEach { Text(it) }
+        routes.forEach { Chain(it, spots) }
         if (routes.isEmpty()) Hint("None yet")
     }
-    val calls = heard.flatMap(Trace::stations).distinct()
     val places by androidx.compose.runtime.produceState(emptyList<String>(), calls) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { calls.map { "$it · ${engine.stations.place(it)}" } }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { calls.map { "$it · ${engine.stations.place(it)}" + if (engine.stations.approximate(it)) " · approximate" else "" } }
     }
     if (places.isNotEmpty()) {
         Text("Where they are", fontWeight = FontWeight.SemiBold)
-        places.forEach { Text(it) }
-        Hint("From what each station announces by radio. The app doesn't look anything up.")
+        places.forEach { Chain(it, spots) }
+        Hint("From what each station last announced by radio. The app doesn't look anything up." + if (spots.isNotEmpty()) " Tap an underlined one to open its spot in your phone's map app." else "")
+        if (calls.any(engine.stations::approximate)) Hint("Approximate: the station left the last digits off its position, so the spot on the map can be off by a mile or so.")
     }
+}
+
+/** [text] with every call sign in [spots] made a link that hands its position to the phone's map app. */
+@Composable
+private fun Chain(text: String, spots: Map<String, Spot>) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val style = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
+    Text(androidx.compose.ui.text.buildAnnotatedString {
+        var from = 0
+        for (m in CALL.findAll(text)) spots[m.value]?.let { at ->
+            append(text.substring(from, m.range.first)); from = m.range.last + 1
+            pushLink(androidx.compose.ui.text.LinkAnnotation.Clickable(m.value, style) { openMap(ctx, m.value, at) })
+            append(m.value); pop()
+        }
+        append(text.substring(from))
+    }, Modifier.padding(vertical = 4.dp))
+}
+
+private class Spot(val lat: Double, val lon: Double, val approximate: Boolean)
+
+private val CALL = Regex("[A-Z0-9]+(-[A-Z0-9]+)?")
+
+private fun openMap(ctx: android.content.Context, call: String, at: Spot) {
+    val spot = String.format(java.util.Locale.US, "%.5f,%.5f", at.lat, at.lon)
+    val uri = android.net.Uri.parse("geo:$spot?q=" + android.net.Uri.encode("$spot($call${if (at.approximate) ", approximate" else ""})"))
+    try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)) }
+    catch (_: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(ctx, "No map app on this phone. It's at $spot", android.widget.Toast.LENGTH_LONG).show() }
 }

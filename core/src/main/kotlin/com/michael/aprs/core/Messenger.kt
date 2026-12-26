@@ -80,6 +80,9 @@ class Messenger(
 ) {
     private var sending: Pair<Long, Long>? = null
     private val ackedAt = LinkedHashMap<String, Long>()
+    /** What this app has put on the air since it started, to tell our own packets from another phone's under our name. */
+    private val ours = LinkedHashSet<String>()
+    private var started: Long? = null
     /** Numbers of the gateway's refusals already dealt with, as it repeats them. */
     private val refusals = LinkedHashMap<String, Long>()
 
@@ -115,7 +118,12 @@ class Messenger(
     }
 
     fun frame(m: Msg, viaDigis: Boolean, far: Boolean = false): Ax25Frame =
-        Outgoing.message(myCall(), m.addressee, SmsGateway.prefix(m.peer) + m.text, m.wireId, viaDigis, far)
+        Outgoing.message(myCall(), m.addressee, SmsGateway.prefix(m.peer) + m.text, m.wireId, viaDigis, far).also { remember(it.infoText) }
+
+    private fun remember(info: String) {
+        ours += info.trimEnd()
+        if (ours.size > 500) ours.remove(ours.first())
+    }
 
     /** The radio took the packet ([ok]) or couldn't. A failure to transmit isn't counted as a try. */
     fun sent(id: Long, ok: Boolean, now: Long, bytes: ByteArray? = null) {
@@ -156,11 +164,11 @@ class Messenger(
     data class Ack(val to: String, val rawId: String, /** The number it was sent to, if not our own one. */ val from: String? = null)
 
     fun receive(h: Heard, now: Long): Result {
+        val since = started ?: now.also { started = it }
         val my = myCall().uppercase()
         val from = h.message.source.uppercase()
         if (my.isEmpty()) return Result()
-        // Ours always carry this app's identifier, so one that doesn't came from something else using our name.
-        if (from == my) { ownPacketHeard(h, now); return Result(clash = h.route == Route.RF && !h.message.dest.equals(Outgoing.TOCALL, true)) }
+        if (from == my) { ownPacketHeard(h, now); return Result(clash = h.route == Route.RF && !isOurs(h, now - since)) }
         return when (val d = h.data) {
             is AprsData.Ack -> { if (d.addressee.equals(my, true)) answered(from, d.id, h, now, MsgState.DELIVERED); Result() }
             is AprsData.Rej -> { if (d.addressee.equals(my, true)) answered(from, d.id, h, now, MsgState.REJECTED); Result() }
@@ -176,6 +184,17 @@ class Messenger(
             }
             is AprsData.Other -> Result()
         }
+    }
+
+    /** Whether a packet under our name is one this app sent, not another app's or another phone's. */
+    private fun isOurs(h: Heard, running: Long): Boolean {
+        if (!h.message.dest.equals(Outgoing.TOCALL, true)) return false
+        if (h.message.infoText.trimEnd() in ours) return true
+        // Sent before the app was restarted: texts are in the store, but confirmations aren't, so allow those a minute.
+        val d = h.data as? AprsData.Message ?: return running < 60_000
+        if (d.addressee.uppercase() in PublicChat.GROUPS) return running < 60_000
+        val m = store.outgoing(d.addressee.uppercase(), d.id ?: return false) ?: return false
+        return d.text == SmsGateway.prefix(m.peer) + m.text
     }
 
     /** Our own message heard back from a digipeater: it was on the air. */
@@ -279,6 +298,7 @@ class Messenger(
         val key = "$to $rawId ${sentTo ?: ""}"
         ackedAt[key]?.let { if (now - it < ACK_EVERY_MS) return null }
         ackedAt[key] = now
+        remember(Aprs.ackInfo(to, rawId))
         return Ack(to, rawId, sentTo)
     }
 

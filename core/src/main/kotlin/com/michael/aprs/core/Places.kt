@@ -2,8 +2,11 @@ package com.michael.aprs.core
 
 import kotlin.math.cos
 
-/** Where a station says it is, and whether its map symbol marks it as a digipeater or gateway. */
-data class StationAt(val lat: Double, val lon: Double, val relays: Boolean) {
+/**
+ * Where a station says it is, and whether its map symbol marks it as a digipeater or gateway. [approximate]: it left
+ * digits out on purpose, so it can be up to about a mile off, or more if it left out several.
+ */
+data class StationAt(val lat: Double, val lon: Double, val relays: Boolean, val approximate: Boolean = false) {
     companion object {
         private val plain = Regex("""^(\d{2})([\d ]{2})\.([\d ]{2})([NSns])(.)(\d{3})([\d ]{2})\.([\d ]{2})([EWew])(.)""")
 
@@ -26,15 +29,15 @@ data class StationAt(val lat: Double, val lon: Double, val relays: Boolean) {
                     else a.toInt() + (if (b[0] == ' ') 0.5 else if (b[1] == ' ') b[0].digitToInt() / 10.0 + 0.05 else b.toInt() / 100.0)
                 val lat = (g[1].toInt() + min(g[2], g[3]) / 60) * if (g[4].uppercase() == "S") -1 else 1
                 val lon = (g[6].toInt() + min(g[7], g[8]) / 60) * if (g[9].uppercase() == "W") -1 else 1
-                return of(lat, lon, g[10][0])
+                return of(lat, lon, g[10][0], listOf(g[2], g[3], g[7], g[8]).any { ' ' in it })
             }
             if (s.length < 10 || s[0].isDigit() || s.substring(1, 9).any { it !in '!'..'{' }) return null
             fun n(from: Int) = (from until from + 4).fold(0) { a, i -> a * 91 + (s[i].code - 33) }
             return of(90 - n(1) / 380926.0, -180 + n(5) / 190463.0, s[9])
         }
 
-        private fun of(lat: Double, lon: Double, symbol: Char) =
-            if (lat !in -90.0..90.0 || lon !in -180.0..180.0 || (lat == 0.0 && lon == 0.0)) null else StationAt(lat, lon, symbol == '#' || symbol == '&')
+        private fun of(lat: Double, lon: Double, symbol: Char, approximate: Boolean = false) =
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0 || (lat == 0.0 && lon == 0.0)) null else StationAt(lat, lon, symbol == '#' || symbol == '&', approximate)
     }
 }
 

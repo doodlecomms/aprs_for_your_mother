@@ -26,6 +26,17 @@ object Calls {
     fun number(call: String) = call.substringAfter('-', "0").toIntOrNull() ?: 0
     fun withNumber(call: String, n: Int) = base(call) + if (n == 0) "" else "-$n"
 
+    /**
+     * The number to suggest when a text to [peer] fails because it may have reached them under another number: their
+     * app then confirms under its own, which doesn't count. Null if [peer] has a number, or ever answered without one.
+     */
+    fun missingNumber(peer: String, chat: List<Msg>): String? {
+        if ('-' in peer || !Aprs.isValidCall(peer)) return null
+        if (chat.any { !it.outgoing || it.state == MsgState.DELIVERED || it.state == MsgState.REJECTED }) return null
+        val last = chat.lastOrNull() ?: return null
+        return if (last.state == MsgState.FAILED && last.tries > 0) withNumber(peer, 7) else null
+    }
+
     /** What a block applies to: every station of a call sign, or one phone. */
     fun blockKey(peer: String) = if (SmsGateway.isPhone(peer)) peer else base(peer)
 

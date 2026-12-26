@@ -23,6 +23,12 @@ class PlacesTest {
         check("Digi text !4001.51N/10516.51W#", 40.025, -105.275, true)
     }
 
+    @Test fun `knows when a position is approximate`() {
+        fun approx(s: String) = StationAt.read(s)!!.approximate
+        for (s in listOf("!4001.  N/10516.  W#", "!4001.5 N/10516.5 W#", "!40  .  N/105  .  W#", "!4001.  N/10516.  W#PHG7530  fill-in digipeater")) assertEquals(s, true, approx(s))
+        for (s in listOf("!4001.51N/10516.51W#", "!4001.51NS10516.51W#a b", "=/5L!!<*e7> sTcomment")) assertEquals(s, false, approx(s))
+    }
+
     @Test fun `ignores what isn't a position`() {
         for (s in listOf("", "!", ":N0AAA    :Hi! there!4001.51N/10516.51W#", ">status", "!9901.51N/10516.51W#", "Hello! nice day", "T#005,199"))
             assertNull(s, StationAt.read(s))

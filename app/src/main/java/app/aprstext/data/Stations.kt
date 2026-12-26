@@ -20,13 +20,22 @@ class Stations(private val ctx: Context) {
         if (seen.size < 5000) seen += Trace.stations(h)
         val p = StationAt.read(h.message.infoText) ?: return
         val call = h.message.source.uppercase()
-        val at = "${p.lat} ${p.lon}"
+        val at = "${p.lat} ${p.lon}" + if (p.approximate) " $APPROXIMATE" else ""
         if ((p.relays || call in seen) && prefs.getString(call, null) != at && (prefs.contains(call) || prefs.all.size < 3000)) prefs.edit().putString(call, at).apply()
     }
 
+    /** Latitude and longitude it last announced by radio, or null. */
+    fun at(call: String): Pair<Double, Double>? =
+        prefs.getString(call, null)?.split(' ')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+
+    /** Whether it left digits out of the position it announced. */
+    fun approximate(call: String) = prefs.getString(call, null)?.endsWith(APPROXIMATE) == true
+
     /** "near Boulder, CO". Reads the town list, so not for the main thread. */
     fun place(call: String): String {
-        val at = prefs.getString(call, null)?.split(' ')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 } ?: return "hasn't said where it is yet"
-        return places.near(at[0], at[1])?.let { "near $it" } ?: String.format(java.util.Locale.US, "at %.2f, %.2f", at[0], at[1])
+        val (lat, lon) = at(call) ?: return "hasn't said where it is yet"
+        return places.near(lat, lon)?.let { "near $it" } ?: String.format(java.util.Locale.US, "at %.2f, %.2f", lat, lon)
     }
+
+    private companion object { const val APPROXIMATE = "approximate" }
 }

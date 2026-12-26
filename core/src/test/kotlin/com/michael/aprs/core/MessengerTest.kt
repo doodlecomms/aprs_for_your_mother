@@ -3,7 +3,7 @@ package com.michael.aprs.core
 import org.junit.Assert.*
 import org.junit.Test
 
-private class MemStore : MessageStore {
+internal class MemStore : MessageStore {
     val all = linkedMapOf<Long, Msg>()
     val packets = mutableListOf<Triple<Long, Boolean, Route?>>()
     private var n = 0
@@ -174,9 +174,49 @@ class MessengerTest {
 
     @Test fun anotherStationWithOurNameIsNoticed() {
         assertTrue(rx("N0AAA-7>APRS,WIDE1-1:=4903.50N/07201.75W>", 0).clash)
-        assertFalse(rx("N0AAA-7>APZTXT,N0DIG*,NOGATE::N0BBB    :hi{1", 0).clash)
         assertFalse(rx("N0AAA-9>APRS,WIDE1-1:=4903.50N/07201.75W>", 0).clash)
         assertEquals("N0AAA-15", Calls.withNumber("n0aaa-7", Calls.AUTO)); assertEquals("N0AAA", Calls.withNumber("N0AAA-7", 0)); assertEquals(7, Calls.number("N0AAA-7"))
+    }
+
+    @Test fun ourOwnPacketsHeardBackAreNotASecondPhone() {
+        fun back(f: Ax25Frame) = m.receive(Provenance.read(f.copy(path = listOf("N0DIG*", "WIDE1*") + f.path.drop(1))), 100_000).clash
+        m.receive(Provenance.read(Ax25Frame.fromTnc2("N0DIG>APRS:>on the air")!!), 0)
+        for (peer in listOf("N0BBB-15", "@5551234567", PublicChat.KEY)) assertFalse(peer, back(m.frame(send(peer, "caf\u00e9 "), true)))
+        val a = rx("N0BBB-15>APZTXT::N0AAA-7  :hi{42", 1_000).ack!!
+        assertFalse("our confirmation", back(Outgoing.ack("N0AAA-7", a.to, a.rawId, true)))
+        // Deleted here while a digipeater still had it.
+        val f = m.frame(send("N0CCC-15", "bye"), true); s.all.clear()
+        assertFalse(back(f))
+    }
+
+    @Test fun aSecondPhoneWithThisAppIsNoticed() {
+        send("N0BBB-15", "mine")
+        val now = 100_000L
+        rx("N0DIG>APRS:>on the air", 0)
+        assertTrue("a text we never wrote", rx("N0AAA-7>APZTXT,NOGATE::N0BBB-15 :theirs{9", now).clash)
+        assertTrue("same number, other words", rx("N0AAA-7>APZTXT,NOGATE::N0BBB-15 :theirs{1", now).clash)
+        assertTrue("texting us", rx("N0AAA-7>APZTXT,NOGATE::N0AAA-7  :hi me{9", now).clash)
+        assertTrue("a confirmation we never sent", rx("N0AAA-7>APZTXT,NOGATE::N0BBB-15 :ack55", now).clash)
+        assertTrue("a post we never wrote", rx("N0AAA-7>APZTXT,NOGATE::ALL      :hello all", now).clash)
+        assertFalse("another of our numbers is fine", rx("N0AAA-15>APZTXT,NOGATE::N0BBB-15 :theirs{9", now).clash)
+        assertFalse("may be ours, back through a gateway", rx("N0GAT>APRS:}N0AAA-7>APZTXT,TCPIP,N0GAT*::N0BBB-15 :theirs{9", now).clash)
+    }
+
+    @Test fun packetsSentJustBeforeARestartAreNotASecondPhone() {
+        val f = m.frame(send("N0BBB-15", "mine"), true)
+        val again = Messenger(s, { "N0AAA-7" }, { 0 })
+        assertFalse(again.receive(Provenance.read(f), 0).clash)
+        val ack = Provenance.read(Outgoing.ack("N0AAA-7", "N0BBB-15", "55", true))
+        assertFalse(again.receive(ack, 5_000).clash); assertTrue(again.receive(ack, 60_000).clash)
+    }
+
+    @Test fun suggestsANumberWhenATextToAPlainCallFails() {
+        fun chat(peer: String, vararg st: MsgState) = Calls.missingNumber(peer, st.map { Msg(peer = peer, outgoing = it != MsgState.RECEIVED, text = "x", wireId = "1", at = 0, state = it, tries = 5) })
+        assertEquals("N0CCC-7", chat("N0CCC", MsgState.FAILED))
+        assertNull(chat("N0CCC-9", MsgState.FAILED)); assertNull(chat("@5551234567", MsgState.FAILED)); assertNull(chat("ALL", MsgState.FAILED)); assertNull(chat("SMS", MsgState.FAILED))
+        assertNull("they answered", chat("N0CCC", MsgState.RECEIVED, MsgState.FAILED)); assertNull("it worked before", chat("N0CCC", MsgState.DELIVERED, MsgState.FAILED))
+        assertNull("still trying", chat("N0CCC", MsgState.FAILED, MsgState.SENT)); assertNull(chat("N0CCC"))
+        assertNull("never went out", Calls.missingNumber("N0CCC", listOf(Msg(peer = "N0CCC", outgoing = true, text = "x", wireId = "1", at = 0, state = MsgState.FAILED))))
     }
 
     @Test fun messagesForOthersAreIgnored() {
