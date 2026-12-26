@@ -57,6 +57,8 @@ data class Config(
     val thirdRepeat: Boolean = false,
     /** Conversations where sending no longer asks "radio or cell phone?" first. */
     val confirmed: Set<String> = emptySet(),
+    /** Dark or light colours; null follows the phone. */
+    val dark: Boolean? = null,
 ) {
     val current get() = presets.getOrElse(preset) { presets.first() }
 
@@ -92,6 +94,7 @@ class Settings(ctx: Context) {
             putInt("txDelayMs", c.txDelayMs); putFloat("txLevel", c.txLevel); putInt("preset", c.preset)
             putString("digipeater", c.digipeater); putBoolean("smsNoticeSeen", c.smsNoticeSeen)
             putStringSet("blocked", c.blocked); putStringSet("muted", c.muted); putBoolean("showRepeaters", c.showRepeaters); putBoolean("thirdRepeat", c.thirdRepeat); putStringSet("confirmed", c.confirmed)
+            c.dark?.let { putBoolean("dark", it) } ?: remove("dark")
             putString("presets", JSONArray().apply {
                 c.presets.forEach { put(JSONObject().put("name", it.name).put("hz", it.hz).put("network", it.network)) }
             }.toString())
@@ -119,6 +122,7 @@ class Settings(ctx: Context) {
             s("digipeater", d.digipeater), prefs.getBoolean("smsNoticeSeen", false),
             prefs.getStringSet("blocked", null)?.toSet() ?: emptySet(), prefs.getStringSet("muted", null)?.toSet() ?: emptySet(),
             prefs.getBoolean("showRepeaters", d.showRepeaters), prefs.getBoolean("thirdRepeat", d.thirdRepeat), prefs.getStringSet("confirmed", null)?.toSet() ?: emptySet(),
+            if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null,
         )
     }
 

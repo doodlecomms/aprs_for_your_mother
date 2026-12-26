@@ -23,11 +23,11 @@ sends a text. No maps, no beacons, no weather, no paths to set up.
 **The app never touches the internet, with one exception: texts to ordinary phones (SMS).** Those go out over the radio like
 everything else, and a volunteer gateway passes them on.
 
-> **Early version.** Tried on the air with a real UV-Pro: texting a cell phone, getting its reply, and posting to the Public
-> chat. Not tried yet: texts from one radio to another, the digipeater, and the DigiRigs. You need an amateur radio license to
-> transmit.
+> **Early version.** Tried on the air with a UV-Pro: texting a cell phone, getting its reply, posting to the Public chat, and
+> texting a UV-50PRO two miles away. Not tried yet: simplex frequencies, the digipeater, and the DigiRigs. You need an amateur
+> radio license to transmit.
 
-It's an Android app (12 or later) that works with a BTECH UV-Pro over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
+It's an Android app (12 or later) that works with a BTECH UV-Pro or UV-50PRO over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
 radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT.
 It's made for North America and starts on 144.390 MHz.
 
@@ -44,7 +44,7 @@ backbone.** The radio part should stay out of the way.
   path and the number itself.
 - **Everyone gets the same number.** Two people using the app only need each other's call signs.
 - **It tells you what happened in plain words.** "Delivered", "Not delivered", and whether it came by RF or the internet.
-  Not packets, paths and hop counts.
+  A big green check mark means the other person's radio confirmed your text by RF. Not packets, paths and hop counts.
 - **Missing features are a choice.** If something doesn't help one person text another, it probably doesn't belong here.
   For maps, tracking, weather or an IGate, use one of the many good APRS apps that already do them.
 
@@ -96,6 +96,7 @@ Needs Android 12 or later.
 - **Third repeat, off by default.** A switch in Advanced asks digipeaters for three repeats instead of two.
 - **RF or internet.** Tap a message to see how it, or its confirmation, came. "RF" means no sign of the internet was
   found. It isn't proof.
+- **Light or dark.** Tap the sun or moon next to Settings. Until you do, the app matches your phone.
 - **UV-Pro channel.** The app saves 144.390 on the radio as "APRS", in group 6, channel 30, and asks first if that
   channel is in use. You can pick another under Advanced settings. Keep the radio's KISS TNC off.
 - **Other frequencies.** Tap the bar at the top, then **Change** under Frequency. There are ready-made 2 meter simplex

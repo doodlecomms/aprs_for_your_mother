@@ -386,6 +386,9 @@ fun SettingsScreen(engine: Engine, back: () -> Unit) {
                 ClashNote(engine) {}
                 if (s.link != Link.OFF) Hint("Disconnect the radio to change it.")
             }
+            Section("Colors") {
+                Choices<Boolean?>(listOf(null to "Same as phone", false to "Light", true to "Dark"), c.dark) { v -> engine.settings.update { it.copy(dark = v) } }
+            }
             Section("Texts to phones") {
                 Hint("Send to a phone number like any other contact. This is the only thing here that uses the internet: a volunteer gateway passes the text on. Your phone needs no signal.")
                 OptInCard(c.call.ifEmpty { "your friend" })

@@ -1,6 +1,7 @@
 package app.aprstext.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,9 +31,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Settings
@@ -105,6 +109,10 @@ fun HomeScreen(engine: Engine, go: (String) -> Unit) {
         topBar = {
             TopAppBar({ Text("Messages", fontWeight = FontWeight.Bold) }, actions = {
                 IconButton({ go("contacts") }) { Icon(Icons.Filled.Contacts, "Contacts") }
+                val dark = config.dark ?: isSystemInDarkTheme()
+                IconButton({ engine.settings.update { it.copy(dark = !dark) } }) {
+                    Icon(if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode, if (dark) "Switch to light mode" else "Switch to dark mode")
+                }
                 IconButton({ go("settings") }) { Icon(Icons.Filled.Settings, "Settings") }
             })
         },
@@ -204,6 +212,7 @@ private fun Kind(peer: String) {
 }
 
 private val smsGreen = Color(0xFF1E7B3C)
+private val deliveredGreen = Color(0xFF2E9E4F)
 
 /** One line that always says whether the radio is on and where. */
 @Composable
@@ -442,6 +451,8 @@ private fun BubbleView(engine: Engine, b: Bubble, phone: Boolean, open: () -> Un
             Text(b.text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Only when their radio confirmed it by RF: a gateway accepting a text says nothing about the phone.
+            if (mine && !phone && b.state == MsgState.DELIVERED && b.route == Route.RF) Icon(Icons.Filled.CheckCircle, null, Modifier.padding(top = 2.dp).size(28.dp), tint = deliveredGreen)
             Text(stateText(b, phone) + " · " + time(b.first.at), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.bodySmall,
                 color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             if (bad || b.state == MsgState.STOPPED) TextButton({ engine.retry(b.messages) }) { Text("Try again") }

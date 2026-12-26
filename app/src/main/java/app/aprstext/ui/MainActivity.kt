@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.aprstext.radio.Engine
 import app.aprstext.radio.RadioService
 
@@ -32,7 +34,14 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openPeer.value = intent.getStringExtra(RadioService.PEER)
         val engine = Engine.get(this)
         setContent {
-            AppTheme {
+            val config by engine.settings.config.collectAsStateWithLifecycle()
+            val dark = config.dark ?: isSystemInDarkTheme()
+            // The clock and battery at the top have to stand out against the app's colours, not the phone's.
+            LaunchedEffect(dark) {
+                val bar = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(bar, bar)
+            }
+            AppTheme(dark) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     App(engine, openPeer.value) { openPeer.value = null }
                 }
@@ -47,8 +56,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun AppTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (dark) darkColorScheme(
             primary = Color(0xFF7CC4FF), onPrimary = Color(0xFF00334F), primaryContainer = Color(0xFF1F4C6B), onPrimaryContainer = Color(0xFFD3EAFF),
