@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -443,6 +445,8 @@ private fun stateText(b: Bubble, phone: Boolean): String {
     }
 }
 
+/** Tap for how it travelled ([open]), press and hold to copy the words. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BubbleView(engine: Engine, b: Bubble, phone: Boolean, open: () -> Unit) {
     val mine = b.outgoing
@@ -450,8 +454,15 @@ private fun BubbleView(engine: Engine, b: Bubble, phone: Boolean, open: () -> Un
     val fill = if (!mine) MaterialTheme.colorScheme.surfaceContainerHigh else if (phone) smsGreen else MaterialTheme.colorScheme.primary
     val ink = if (!mine) MaterialTheme.colorScheme.onSurface else if (phone) Color.White else MaterialTheme.colorScheme.onPrimary
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        Surface(onClick = open, shape = RoundedCornerShape(20.dp), color = fill, contentColor = ink, modifier = Modifier.widthIn(max = 420.dp).padding(start = if (mine) 48.dp else 0.dp, end = if (mine) 0.dp else 48.dp)) {
-            Text(b.text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+        val ctx = LocalContext.current
+        val shape = RoundedCornerShape(20.dp)
+        var menu by remember { mutableStateOf(false) }
+        Box(Modifier.padding(start = if (mine) 48.dp else 0.dp, end = if (mine) 0.dp else 48.dp)) {
+            Surface(shape = shape, color = fill, contentColor = ink, modifier = Modifier.widthIn(max = 420.dp).clip(shape)
+                .combinedClickable(onLongClickLabel = "Copy", onLongClick = { menu = true }, onClick = open)) {
+                Text(b.text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+            }
+            DropdownMenu(menu, { menu = false }) { DropdownMenuItem({ Text("Copy") }, { menu = false; copy(ctx, b.text) }) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Only when their radio confirmed it by RF: a gateway accepting a text says nothing about the phone.

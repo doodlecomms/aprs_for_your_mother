@@ -24,8 +24,9 @@ sends a text. No maps, no beacons, no weather, no paths to set up.
 everything else, and a volunteer gateway passes them on.
 
 > **Early version.** Tried on the air with a UV-Pro: texting a cell phone, getting its reply, posting to the Public chat, and
-> texting a UV-50PRO two miles away. Also tried with a Yaesu FT-857D over CAT. Not tried yet: simplex frequencies, the
-> digipeater, and the DigiRig Lite. You need an amateur radio license to transmit.
+> texting a UV-50PRO two miles away. Also tried: a Yaesu FT-857D over CAT, and simplex texts at close range between a UV-Pro
+> and a Baofeng UV-5R, with both the standard DigiRig and the DigiRig Lite. Not tried yet: the digipeater. You need an
+> amateur radio license to transmit.
 
 It's an Android app (12 or later) that works with a BTECH UV-Pro or UV-50PRO over Bluetooth, a standard DigiRig, a DigiRig Lite, or a
 radio with its own USB sound card. Hamlib sets the frequency where the radio has CAT; the app lists the ones that
@@ -98,6 +99,7 @@ Needs Android 12 or later.
   a repeater to open its spot in your phone's own map app, which may use the internet. This app still doesn't.
   "Approximate" means the station left digits off the position it announced.
 - **Third repeat, off by default.** A switch in Advanced asks digipeaters for three repeats instead of two.
+- **Copy a message.** Press and hold it, then tap Copy.
 - **RF or internet.** Tap a message to see how it, or its confirmation, came. "RF" means no sign of the internet was
   found. It isn't proof.
 - **Light or dark.** Tap the sun or moon next to Settings. Until you do, the app matches your phone.
