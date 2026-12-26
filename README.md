@@ -61,13 +61,15 @@ person texting doesn't have to think about it afterwards.
 releases and tells you when there's a new version.
 
 1. Install Obtainium from [obtainium.imranr.dev](https://obtainium.imranr.dev).
-2. On your phone, tap the Obtainium badge at the top of this page, then tap **Add**. If the badge doesn't open Obtainium, tap
+2. On your phone, tap the Obtainium badge at the top of this page, then tap **+** (or **Add**). If the badge doesn't open Obtainium, tap
    **Add App** in Obtainium and paste `https://github.com/doodlecomms/aprs_for_your_mother`.
 3. Tap **Install**, and allow Obtainium to install apps when Android asks.
+4. Google Play Protect may say it hasn't seen this app before. Tap **Scan app**, and when it says the app looks safe, tap
+   **Install**.
 
 ### Direct download
 
-Download **[APRSforYourMother.apk](https://github.com/doodlecomms/aprs_for_your_mother/releases/latest/download/APRSforYourMother.apk)** (always the latest version), allow your browser to install apps when Android asks, and open it.
+Download **[APRSforYourMother.apk](https://github.com/doodlecomms/aprs_for_your_mother/releases/latest/download/APRSforYourMother.apk)** (always the latest version), allow your browser to install apps when Android asks, and open it. If Google Play Protect asks, tap **Scan app**, then **Install**.
 
 Needs Android 12 or later.
 
